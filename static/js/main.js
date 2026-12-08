@@ -79,15 +79,15 @@ style.textContent = `
     }
     
     .toast-success {
-        border-left: 4px solid #10B981;
+        border-left: 4px solid var(--success);
     }
     
     .toast-error {
-        border-left: 4px solid #EF4444;
+        border-left: 4px solid var(--danger);
     }
     
     .toast-info {
-        border-left: 4px solid #8B5CF6;
+        border-left: 4px solid var(--accent);
     }
     
     .toast-content {
@@ -100,16 +100,16 @@ style.textContent = `
         font-size: 1.25rem;
     }
     
-    .toast-success i { color: #10B981; }
-    .toast-error i { color: #EF4444; }
-    .toast-info i { color: #8B5CF6; }
+    .toast-success i { color: var(--success); }
+    .toast-error i { color: var(--danger); }
+    .toast-info i { color: var(--accent); }
     
     .toast-close {
         background: none;
         border: none;
         font-size: 1.5rem;
         cursor: pointer;
-        color: #9CA3AF;
+        color: var(--muted-2);
         padding: 0 0 0 1rem;
     }
     
@@ -147,11 +147,11 @@ class FormValidator {
         
         const error = document.createElement('span');
         error.className = 'form-error';
-        error.style.cssText = 'color: #EF4444; font-size: 0.875rem; margin-top: 0.25rem; display: block;';
+        error.style.cssText = 'color: var(--danger); font-size: 0.875rem; margin-top: 0.25rem; display: block;';
         error.textContent = message;
         formGroup?.appendChild(error);
         
-        input.style.borderColor = '#EF4444';
+        input.style.borderColor = 'var(--danger)';
     }
     
     static clearErrors(form) {

@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="/static/css/page-base.css?v={{ asset_v }}">
     <script>
@@ -55,8 +55,9 @@
     <nav class="navbar">
         <div class="nav-container">
             <div class="nav-logo">
-                <a href="/">
-                    <span class="logo-text">🐙 Xtopus</span>
+                <a href="/" aria-label="Xtopus home">
+                    <span class="logo-mark" aria-hidden="true">X</span>
+                    <span class="logo-text">Xtopus</span>
                 </a>
             </div>
             
@@ -126,15 +127,15 @@
                         <i class="fas fa-chevron-down chevron" id="moreChevron"></i>
                     </a>
                     <div class="dropdown-menu" id="moreDropdown">
-                        <a href="#" class="dropdown-item" onclick="showSuperAdminUpgrade()" style="color:#10B981;">
-                         <i class="fas fa-arrow-up" style="color:#10B981;"></i> Upgrade User
+                        <a href="#" class="dropdown-item" onclick="showSuperAdminUpgrade()" style="color:var(--success);">
+                         <i class="fas fa-arrow-up" style="color:var(--success);"></i> Upgrade User
                         </a>
                         <a href="#" class="dropdown-item" onclick="backupDatabase()"><i class="fas fa-database"></i> Backup DB Files</a>
                         <a href="#" class="dropdown-item" onclick="restoreDatabase()"><i class="fas fa-undo"></i> Restore DB Files</a>
 			<!-- NEW: Reset DB option -->
         		<div class="dropdown-divider"></div>
-        		<a href="#" class="dropdown-item" onclick="resetDatabase()" style="color:#EF4444;">
-            		  <i class="fas fa-trash-alt" style="color:#EF4444;"></i> Reset DB
+        		<a href="#" class="dropdown-item" onclick="resetDatabase()" style="color:var(--danger);">
+            		  <i class="fas fa-trash-alt" style="color:var(--danger);"></i> Reset DB
         		</a>
                     </div>
                 </li>
@@ -151,7 +152,7 @@
                         <!-- Notification Dropdown -->
                         <div class="notification-dropdown" id="notificationDropdown">
                             <div class="notification-dropdown-header">
-                                <span>📬 Notifications</span>
+                                <span>Notifications</span>
                                 <button class="mark-read-btn" onclick="markAllAsRead(event)">Mark all as read</button>
                             </div>
                             <div id="notificationList">
@@ -169,24 +170,25 @@
                 
                 {% else %}
                 <!-- Not Logged In -->
-                <li><a href="/login" class="nav-link"><i class="fas fa-sign-in-alt"></i> Sign In</a></li>
-                <li><a href="/signup" class="nav-link"><i class="fas fa-user-plus"></i> Sign Up</a></li>
+                <li><a href="/#homes" class="nav-link">Browse homes</a></li>
+                <li><a href="/#pricing" class="nav-link">Pricing</a></li>
+                <li><a href="/login" class="nav-link">Sign in</a></li>
+                <li><a href="/signup" class="nav-link nav-cta">List your property</a></li>
                 {% endif %}
             </ul>
         </div>
     </nav>
 
     <!-- Main Content -->
-    <main class="main-content">
+    <main class="main-content {% block main_class %}{% endblock %}">
         {% block content %}{% endblock %}
     </main>
 
     <!-- Footer -->
     <footer class="footer">
         <div class="footer-container">
-            <p>&copy; 2026 Xtopus. All rights reserved.</p>
-            <p>Email: geocorpsys@gmail.com | Telephone: 09038197586</p>
-            <p class="mission">{{ mission|default('Managing properties can be refreshing and relaxing again.') }}</p>
+            <p>&copy; 2026 Xtopus · <span class="mission">{{ mission|default('Managing properties can be refreshing and relaxing again.') }}</span></p>
+            <p>geocorpsys@gmail.com · 09038197586</p>
         </div>
     </footer>
 

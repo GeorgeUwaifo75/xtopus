@@ -1,5 +1,5 @@
     .btn-delete {
-        background: #EF4444;
+        background: var(--danger);
         color: white;
         border: none;
         padding: 0.3rem 0.8rem;
@@ -9,10 +9,10 @@
         transition: background 0.2s;
     }
     .btn-delete:hover {
-        background: #DC2626;
+        background: var(--danger);
     }
     .btn-manage {
-        background: #8B5CF6;
+        background: var(--accent);
         color: white;
         border: none;
         padding: 0.3rem 0.8rem;
@@ -22,7 +22,7 @@
         transition: background 0.2s;
     }
     .btn-manage:hover {
-        background: #7C3AED;
+        background: var(--accent-hover);
     }
     
     .module-content {
@@ -41,7 +41,7 @@
     }
     
     .team-card {
-        border: 1px solid #eee;
+        border: 1px solid var(--border);
         padding: 1rem 1.5rem;
         border-radius: 8px;
         margin-bottom: 0.75rem;
@@ -52,7 +52,7 @@
         transition: background 0.2s;
     }
     .team-card:hover {
-        background: #f8f9fa;
+        background: var(--surface-2);
     }
     .team-card .badge {
         padding: 0.25rem 0.75rem;
@@ -60,10 +60,10 @@
         font-size: 0.8rem;
         color: white;
     }
-    .badge-sub-admin { background: #8B5CF6; }
-    .badge-agent { background: #F59E0B; }
-    .badge-active { background: #10B981; }
-    .badge-inactive { background: #EF4444; }
+    .badge-sub-admin { background: var(--accent); }
+    .badge-agent { background: var(--warning); }
+    .badge-active { background: var(--success); }
+    .badge-inactive { background: var(--danger); }
     
     .permission-tag {
         display: inline-block;
@@ -73,16 +73,16 @@
         margin: 0.1rem;
     }
     .permission-tag.enabled {
-        background: #D1FAE5;
-        color: #065F46;
+        background: var(--success-tint);
+        color: var(--success-ink);
     }
     .permission-tag.disabled {
-        background: #FEE2E2;
-        color: #991B1B;
+        background: var(--danger-tint);
+        color: var(--danger-ink);
     }
     
     .tenant-card {
-        border: 1px solid #eee;
+        border: 1px solid var(--border);
         padding: 1rem 1.5rem;
         border-radius: 8px;
         margin-bottom: 0.75rem;
@@ -93,7 +93,7 @@
         transition: background 0.2s;
     }
     .tenant-card:hover {
-        background: #f8f9fa;
+        background: var(--surface-2);
     }
     .tenant-card .status-badge {
         padding: 0.25rem 0.75rem;
@@ -101,9 +101,9 @@
         font-size: 0.8rem;
         font-weight: 500;
     }
-    .status-active { background: #D1FAE5; color: #065F46; }
-    .status-expiring { background: #FEF3C7; color: #92400E; }
-    .status-overdue { background: #FEE2E2; color: #991B1B; }
+    .status-active { background: var(--success-tint); color: var(--success-ink); }
+    .status-expiring { background: var(--warning-tint); color: var(--warning-ink); }
+    .status-overdue { background: var(--danger-tint); color: var(--danger-ink); }
     
     .notification-item {
         padding: 0.75rem 1rem;
@@ -114,8 +114,8 @@
         justify-content: space-between;
         align-items: center;
     }
-    .notification-item.orange { border-left-color: #F59E0B; background: #FFFBEB; }
-    .notification-item.red { border-left-color: #EF4444; background: #FEF2F2; }
+    .notification-item.orange { border-left-color: var(--warning); background: var(--warning-tint); }
+    .notification-item.red { border-left-color: var(--danger); background: var(--danger-tint); }
     
     /* New styles for user visibility */
     .user-row-hidden {
@@ -128,17 +128,17 @@
         font-size: 0.75rem;
         font-weight: 500;
     }
-    .badge-super-admin { background: #7C3AED; color: white; }
-    .badge-admin { background: #8B5CF6; color: white; }
-    .badge-sub-admin { background: #A78BFA; color: white; }
-    .badge-agent { background: #F59E0B; color: white; }
-    .badge-tenant { background: #10B981; color: white; }
-    .badge-user { background: #9CA3AF; color: white; }
+    .badge-super-admin { background: var(--accent-hover); color: white; }
+    .badge-admin { background: var(--accent); color: white; }
+    .badge-sub-admin { background: var(--accent); color: white; }
+    .badge-agent { background: var(--warning); color: white; }
+    .badge-tenant { background: var(--success); color: white; }
+    .badge-user { background: var(--muted-2); color: white; }
 
 
 
 .building-card, .property-card, .user-management-card {
-    border: 1px solid #eee;
+    border: 1px solid var(--border);
     padding: 1rem 1.5rem;
     border-radius: 8px;
     margin-bottom: 0.75rem;
@@ -149,7 +149,7 @@
     transition: background 0.2s;
 }
 .building-card:hover, .property-card:hover, .user-management-card:hover {
-    background: #f8f9fa;
+    background: var(--surface-2);
 }
 .building-card .badge, .property-card .badge {
     padding: 0.25rem 0.75rem;
@@ -157,9 +157,9 @@
     font-size: 0.8rem;
     color: white;
 }
-.badge-available { background: #10B981; }
-.badge-occupied { background: #EF4444; }
-.badge-pending { background: #F59E0B; }
+.badge-available { background: var(--success); }
+.badge-occupied { background: var(--danger); }
+.badge-pending { background: var(--warning); }
 
 .action-buttons {
     display: flex;
@@ -167,7 +167,7 @@
     flex-wrap: wrap;
 }
 .btn-edit {
-    background: #8B5CF6;
+    background: var(--accent);
     color: white;
     border: none;
     padding: 0.3rem 0.8rem;
@@ -177,10 +177,10 @@
     transition: background 0.2s;
 }
 .btn-edit:hover {
-    background: #7C3AED;
+    background: var(--accent-hover);
 }
 .btn-delete {
-    background: #EF4444;
+    background: var(--danger);
     color: white;
     border: none;
     padding: 0.3rem 0.8rem;
@@ -190,10 +190,10 @@
     transition: background 0.2s;
 }
 .btn-delete:hover {
-    background: #DC2626;
+    background: var(--danger);
 }
 .btn-view {
-    background: #3B82F6;
+    background: var(--info);
     color: white;
     border: none;
     padding: 0.3rem 0.8rem;
@@ -203,7 +203,7 @@
     transition: background 0.2s;
 }
 .btn-view:hover {
-    background: #2563EB;
+    background: var(--info);
 }
 
 

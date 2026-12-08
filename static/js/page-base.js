@@ -258,23 +258,22 @@ function displayReportModal(reportType, data) {
     
     modal.innerHTML = `
         <div style="background:white; border-radius:12px; max-width:900px; width:95%; max-height:90vh; overflow-y:auto; padding:2rem; position:relative; animation:scaleIn 0.3s ease;">
-            <button onclick="closeReportModal()" style="position:absolute; top:1rem; right:1rem; background:#EF4444; color:white; border:none; border-radius:50%; width:35px; height:35px; cursor:pointer; font-size:1.2rem;">×</button>
+            <button onclick="closeReportModal()" style="position:absolute; top:1rem; right:1rem; background:var(--danger); color:white; border:none; border-radius:50%; width:35px; height:35px; cursor:pointer; font-size:1.2rem;">×</button>
             
-            <h2 style="color:#8B5CF6; margin-top:0; display:flex; align-items:center; gap:0.75rem;">
-                <span>${esc(reportTitles[reportType] || 'Report')}</span>
-                <span style="font-size:0.8rem; color:#666; font-weight:normal; margin-left:auto;">
+            <h2 style="color:var(--accent); margin-top:0; display:flex; align-items:center; gap:0.75rem;"><span>${esc(reportTitles[reportType] || 'Report')}</span>
+                <span style="font-size:0.8rem; color:var(--muted); font-weight:normal; margin-left:auto;">
                     ${esc(new Date().toLocaleDateString())}
                 </span>
             </h2>
             
-            <div style="background:#f8f9fa; padding:1rem; border-radius:8px; margin:1rem 0;">
+            <div style="background:var(--surface-2); padding:1rem; border-radius:8px; margin:1rem 0;">
                 <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap:1rem;">
-                    <div><strong>Total Records:</strong> <span style="color:#8B5CF6;">${esc(data.count || data.data?.length || 0)}</span></div>
+                    <div><strong>Total Records:</strong> <span style="color:var(--accent);">${esc(data.count || data.data?.length || 0)}</span></div>
                     ${data.summary ? `<div><strong>Summary:</strong> ${esc(data.summary)}</div>` : ''}
                     ${data.totals ? `
-                        <div><strong>Income:</strong> <span style="color:#10B981;">₦${esc(data.totals.income.toLocaleString())}</span></div>
-                        <div><strong>Expenses:</strong> <span style="color:#EF4444;">₦${esc(data.totals.expenses.toLocaleString())}</span></div>
-                        <div><strong>Profit:</strong> <span style="color:${esc(data.totals.profit >= 0 ? '#10B981' : '#EF4444')};">₦${esc(data.totals.profit.toLocaleString())}</span></div>
+                        <div><strong>Income:</strong> <span style="color:var(--success);">₦${esc(data.totals.income.toLocaleString())}</span></div>
+                        <div><strong>Expenses:</strong> <span style="color:var(--danger);">₦${esc(data.totals.expenses.toLocaleString())}</span></div>
+                        <div><strong>Profit:</strong> <span style="color:${esc(data.totals.profit >= 0 ? 'var(--success)' : 'var(--danger)')};">₦${esc(data.totals.profit.toLocaleString())}</span></div>
                     ` : ''}
                 </div>
             </div>
@@ -285,7 +284,7 @@ function displayReportModal(reportType, data) {
             
             <div style="margin-top:1rem; display:flex; gap:0.5rem; flex-wrap:wrap;">
                 <button onclick="closeReportModal()" class="btn btn-secondary">Close</button>
-                <button onclick="exportReport('${escJs(reportType)}')" class="btn btn-primary" style="background:#10B981;">📥 Export CSV</button>
+                <button onclick="exportReport('${escJs(reportType)}')" class="btn btn-primary" style="background:var(--success);">📥 Export CSV</button>
             </div>
         </div>
     `;
@@ -297,7 +296,7 @@ function renderReportContent(reportType, data) {
     const items = data.data || data.records || [];
     
     if (!items || items.length === 0) {
-        return `<div style="text-align:center; padding:2rem; color:#666;">No records found for this report.</div>`;
+        return `<div style="text-align:center; padding:2rem; color:var(--muted);">No records found for this report.</div>`;
     }
     
     let html = '<div style="overflow-x:auto;"><table style="width:100%; border-collapse:collapse; font-size:0.9rem;">';
@@ -316,7 +315,7 @@ function renderReportContent(reportType, data) {
                 esc(item.phone || 'N/A'),
                 esc(item.property_count || 0),
                 esc(item.tenant_count || 0),
-                `<span style="background:${esc(item.status === 'Active' ? '#D1FAE5' : '#FEE2E2')}; color:${esc(item.status === 'Active' ? '#065F46' : '#991B1B')}; padding:0.2rem 0.6rem; border-radius:12px; font-size:0.75rem;">${esc(item.status || 'Unknown')}</span>`,
+                `<span style="background:${esc(item.status === 'Active' ? 'var(--success-tint)' : 'var(--danger-tint)')}; color:${esc(item.status === 'Active' ? 'var(--success-ink)' : 'var(--danger-ink)')}; padding:0.2rem 0.6rem; border-radius:12px; font-size:0.75rem;">${esc(item.status || 'Unknown')}</span>`,
                 esc(item.created_at ? new Date(item.created_at).toLocaleDateString() : 'N/A')
             ]);
             break;
@@ -330,8 +329,8 @@ function renderReportContent(reportType, data) {
                 esc(item.state || 'N/A'),
                 esc(item.number_of_units || 0),
                 esc(item.property_count || 0),
-                `<span style="color:#10B981;">${esc(item.available_count || 0)}</span>`,
-                `<span style="color:#EF4444;">${esc(item.occupied_count || 0)}</span>`
+                `<span style="color:var(--success);">${esc(item.available_count || 0)}</span>`,
+                `<span style="color:var(--danger);">${esc(item.occupied_count || 0)}</span>`
             ]);
             break;
             
@@ -342,7 +341,7 @@ function renderReportContent(reportType, data) {
                 esc(item.name || 'Unknown'),
                 esc(item.building_name || 'N/A'),
                 `₦${Number(item.price || 0).toLocaleString()}`,
-                `<span style="background:${esc(item.available ? '#D1FAE5' : '#FEE2E2')}; color:${esc(item.available ? '#065F46' : '#991B1B')}; padding:0.2rem 0.6rem; border-radius:12px; font-size:0.75rem;">${esc(item.available ? 'Available' : 'Occupied')}</span>`,
+                `<span style="background:${esc(item.available ? 'var(--success-tint)' : 'var(--danger-tint)')}; color:${esc(item.available ? 'var(--success-ink)' : 'var(--danger-ink)')}; padding:0.2rem 0.6rem; border-radius:12px; font-size:0.75rem;">${esc(item.available ? 'Available' : 'Occupied')}</span>`,
                 esc(item.occupant || 'Vacant'),
                 esc(item.created_by || 'Unknown')
             ]);
@@ -354,7 +353,7 @@ function renderReportContent(reportType, data) {
                 i + 1,
                 esc(item.user_id || item.created_by || 'Unknown'),
                 esc(item.subject || item.title || 'No subject'),
-                `<span style="background:${esc(item.status === 'resolved' ? '#D1FAE5' : item.status === 'escalated' ? '#FEF3C7' : '#FEE2E2')}; color:${esc(item.status === 'resolved' ? '#065F46' : item.status === 'escalated' ? '#92400E' : '#991B1B')}; padding:0.2rem 0.6rem; border-radius:12px; font-size:0.75rem;">${esc(item.status || 'Open')}</span>`,
+                `<span style="background:${esc(item.status === 'resolved' ? 'var(--success-tint)' : item.status === 'escalated' ? 'var(--warning-tint)' : 'var(--danger-tint)')}; color:${esc(item.status === 'resolved' ? 'var(--success-ink)' : item.status === 'escalated' ? 'var(--warning-ink)' : 'var(--danger-ink)')}; padding:0.2rem 0.6rem; border-radius:12px; font-size:0.75rem;">${esc(item.status || 'Open')}</span>`,
                 esc(item.created_at ? new Date(item.created_at).toLocaleDateString() : 'N/A')
             ]);
             break;
@@ -369,7 +368,7 @@ function renderReportContent(reportType, data) {
                 esc(item.property_name || 'N/A'),
                 `₦${Number(item.amount || item.rent_amount || 0).toLocaleString()}`,
                 esc(item.due_date || item.rental_end_date || 'N/A'),
-                `<span style="background:${esc(item.status === 'paid' ? '#D1FAE5' : item.status === 'overdue' ? '#FEE2E2' : '#FEF3C7')}; color:${esc(item.status === 'paid' ? '#065F46' : item.status === 'overdue' ? '#991B1B' : '#92400E')}; padding:0.2rem 0.6rem; border-radius:12px; font-size:0.75rem;">${esc(item.status || 'Pending')}</span>`
+                `<span style="background:${esc(item.status === 'paid' ? 'var(--success-tint)' : item.status === 'overdue' ? 'var(--danger-tint)' : 'var(--warning-tint)')}; color:${esc(item.status === 'paid' ? 'var(--success-ink)' : item.status === 'overdue' ? 'var(--danger-ink)' : 'var(--warning-ink)')}; padding:0.2rem 0.6rem; border-radius:12px; font-size:0.75rem;">${esc(item.status || 'Pending')}</span>`
             ]);
             break;
             
@@ -392,7 +391,7 @@ function renderReportContent(reportType, data) {
                 esc(item.category || 'General'),
                 esc(item.description || item.name || 'N/A'),
                 `₦${Number(item.amount || 0).toLocaleString()}`,
-                `<span style="color:${esc(item.type === 'income' ? '#10B981' : '#EF4444')};">${esc(item.type || 'Expense')}</span>`,
+                `<span style="color:${esc(item.type === 'income' ? 'var(--success)' : 'var(--danger)')};">${esc(item.type || 'Expense')}</span>`,
                 esc(item.date ? new Date(item.date).toLocaleDateString() : 'N/A')
             ]);
             break;
@@ -403,16 +402,16 @@ function renderReportContent(reportType, data) {
     }
     
     // Build table
-    html += '<thead><tr style="background:#f3f0ff;">';
+    html += '<thead><tr style="background:var(--accent-tint);">';
     headers.forEach(h => {
-        html += `<th style="padding:0.75rem; text-align:left; border-bottom:2px solid #8B5CF6; font-weight:600; color:#4B5563;">${h}</th>`;
+        html += `<th style="padding:0.75rem; text-align:left; border-bottom:2px solid var(--accent); font-weight:600; color:var(--ink-2);">${h}</th>`;
     });
     html += '</tr></thead><tbody>';
     
     rows.forEach(row => {
-        html += '<tr style="border-bottom:1px solid #f0f0f0;">';
+        html += '<tr style="border-bottom:1px solid var(--border);">';
         row.forEach(cell => {
-            html += `<td style="padding:0.75rem; color:#4B5563;">${cell}</td>`;
+            html += `<td style="padding:0.75rem; color:var(--ink-2);">${cell}</td>`;
         });
         html += '</tr>';
     });
@@ -809,10 +808,10 @@ function exportReport(reportType) {
         if (existing) existing.remove();
         
         const colors = {
-            success: '#10B981',
-            error: '#EF4444',
-            warning: '#F59E0B',
-            info: '#8B5CF6'
+            success: 'var(--success)',
+            error: 'var(--danger)',
+            warning: 'var(--warning)',
+            info: 'var(--accent)'
         };
         
         const toast = document.createElement('div');
@@ -826,10 +825,10 @@ function exportReport(reportType) {
             border-radius: 0.5rem;
             box-shadow: 0 4px 12px rgba(0,0,0,0.15);
             z-index: 99999;
-            border-left: 4px solid ${colors[type] || '#8B5CF6'};
+            border-left: 4px solid ${colors[type] || 'var(--accent)'};
             max-width: 450px;
             animation: slideIn 0.3s ease;
-            font-family: Arial, sans-serif;
+            font-family: inherit;
             display: flex;
             align-items: center;
             justify-content: space-between;
@@ -848,7 +847,7 @@ function exportReport(reportType) {
                 <span style="white-space:pre-line;">${esc(message)}</span>
             </div>
             <button onclick="this.parentElement.remove()" 
-                    style="background:none; border:none; font-size:1.5rem; cursor:pointer; color:#9CA3AF; padding:0 0 0 1rem;">
+                    style="background:none; border:none; font-size:1.5rem; cursor:pointer; color:var(--muted-2); padding:0 0 0 1rem;">
                 ×
             </button>
         `;
@@ -1042,12 +1041,11 @@ async function showSuperAdminUpgrade() {
     // Load users with free status
     modal.innerHTML = `
         <div style="background:white; border-radius:12px; max-width:700px; width:95%; max-height:90vh; overflow-y:auto; padding:2rem; position:relative; animation:scaleIn 0.3s ease;">
-            <button onclick="closeSuperAdminUpgrade()" style="position:absolute; top:1rem; right:1rem; background:#EF4444; color:white; border:none; border-radius:50%; width:35px; height:35px; cursor:pointer; font-size:1.2rem;">×</button>
+            <button onclick="closeSuperAdminUpgrade()" style="position:absolute; top:1rem; right:1rem; background:var(--danger); color:white; border:none; border-radius:50%; width:35px; height:35px; cursor:pointer; font-size:1.2rem;">×</button>
             
-            <h2 style="color:#8B5CF6; margin-top:0; display:flex; align-items:center; gap:0.75rem;">
-                <span>⬆️ Super Admin - Upgrade User</span>
+            <h2 style="color:var(--accent); margin-top:0; display:flex; align-items:center; gap:0.75rem;"><span>Super Admin - Upgrade User</span>
             </h2>
-            <p style="color:#666;">Manually upgrade a free user to a paid account. All users created by this user will also be upgraded.</p>
+            <p style="color:var(--muted);">Manually upgrade a free user to a paid account. All users created by this user will also be upgraded.</p>
             
             <div style="margin:1rem 0;">
                 <label style="display:block; margin-bottom:0.25rem; font-weight:500;">Select User to Upgrade</label>
@@ -1059,7 +1057,7 @@ async function showSuperAdminUpgrade() {
             <div id="superAdminUpgradeResult" style="margin-top:1rem;"></div>
             
             <div style="display:flex; gap:0.5rem; margin-top:1rem;">
-                <button onclick="performSuperAdminUpgrade()" class="btn btn-primary" style="background:#10B981;">
+                <button onclick="performSuperAdminUpgrade()" class="btn btn-primary" style="background:var(--success);">
                     ⬆️ Upgrade to Paid
                 </button>
                 <button onclick="closeSuperAdminUpgrade()" class="btn btn-secondary">Cancel</button>
@@ -1132,7 +1130,7 @@ async function performSuperAdminUpgrade() {
     if (upgradeButton) {
         showButtonSpinner(upgradeButton);
     }
-    resultDiv.innerHTML = '<div style="color:#8B5CF6;">⏳ Processing upgrade...</div>';
+    resultDiv.innerHTML = '<div style="color:var(--accent);">⏳ Processing upgrade...</div>';
     
     try {
         const response = await fetch('/api/admin/super_admin_upgrade_user', {

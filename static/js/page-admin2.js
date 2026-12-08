@@ -4,10 +4,10 @@
 function showToast(message, type = 'success') {
     const toast = document.createElement('div');
     const colors = {
-        success: '#10B981',
-        error: '#EF4444',
-        warning: '#F59E0B',
-        info: '#8B5CF6'
+        success: 'var(--success)',
+        error: 'var(--danger)',
+        warning: 'var(--warning)',
+        info: 'var(--accent)'
     };
     
     toast.style.cssText = `
@@ -19,10 +19,10 @@ function showToast(message, type = 'success') {
         border-radius: 0.5rem;
         box-shadow: 0 4px 12px rgba(0,0,0,0.15);
         z-index: 9999;
-        border-left: 4px solid ${colors[type] || '#8B5CF6'};
+        border-left: 4px solid ${colors[type] || 'var(--accent)'};
         max-width: 450px;
         animation: slideIn 0.3s ease;
-        font-family: Arial, sans-serif;
+        font-family: inherit;
         display: flex;
         align-items: center;
         justify-content: space-between;
@@ -31,11 +31,11 @@ function showToast(message, type = 'success') {
     toast.innerHTML = `
         <div style="display:flex; align-items:center; gap:0.75rem;">
             <i class="fas fa-${esc(type === 'success' ? 'check-circle' : type === 'error' ? 'exclamation-circle' : 'info-circle')}" 
-               style="color:${esc(colors[type] || '#8B5CF6')}; font-size:1.25rem;"></i>
+               style="color:${esc(colors[type] || 'var(--accent)')}; font-size:1.25rem;"></i>
             <span style="white-space:pre-line;">${esc(message)}</span>
         </div>
         <button onclick="this.parentElement.remove()" 
-                style="background:none; border:none; font-size:1.5rem; cursor:pointer; color:#9CA3AF; padding:0 0 0 1rem;">
+                style="background:none; border:none; font-size:1.5rem; cursor:pointer; color:var(--muted-2); padding:0 0 0 1rem;">
             ×
         </button>
     `;
@@ -151,7 +151,7 @@ async function loadAdminNotifications() {
         if (data.success && data.notifications && data.notifications.length > 0) {
             let html = `
                 <div style="background:white; padding:1rem; border-radius:8px; box-shadow:0 2px 8px rgba(0,0,0,0.1);">
-                    <h3 style="margin:0 0 0.5rem 0;">🔔 Admin Notifications</h3>
+                    <h3 style="margin:0 0 0.5rem 0;">Admin Notifications</h3>
             `;
             
             data.notifications.forEach(notif => {
@@ -159,7 +159,7 @@ async function loadAdminNotifications() {
                 html += `
                     <div class="notification-item ${esc(colorClass)}">
                         <span>${esc(notif.message)}</span>
-                        <small style="color:#999;">${esc(new Date(notif.created_at).toLocaleDateString())}</small>
+                        <small style="color:var(--muted-2);">${esc(new Date(notif.created_at).toLocaleDateString())}</small>
                     </div>
                 `;
             });
@@ -175,8 +175,8 @@ async function loadAdminNotifications() {
         } else {
             container.innerHTML = `
                 <div style="background:white; padding:1rem; border-radius:8px; box-shadow:0 2px 8px rgba(0,0,0,0.1);">
-                    <h3 style="margin:0;">🔔 Admin Notifications</h3>
-                    <p style="color:#666;">No active notifications. All tenancies are up to date.</p>
+                    <h3 style="margin:0;">Admin Notifications</h3>
+                    <p style="color:var(--muted);">No active notifications. All tenancies are up to date.</p>
                 </div>
             `;
         }
@@ -185,8 +185,8 @@ async function loadAdminNotifications() {
         // Don't show error, just show empty state
         container.innerHTML = `
             <div style="background:white; padding:1rem; border-radius:8px; box-shadow:0 2px 8px rgba(0,0,0,0.1);">
-                <h3 style="margin:0;">🔔 Admin Notifications</h3>
-                <p style="color:#666;">No active notifications.</p>
+                <h3 style="margin:0;">Admin Notifications</h3>
+                <p style="color:var(--muted);">No active notifications.</p>
             </div>
         `;
     }
@@ -243,11 +243,11 @@ async function loadTenantsReport() {
                 html += `
                     <div class="tenant-card">
                         <div>
-                            <strong style="color:#8B5CF6;">${esc(tenant.user_id)}</strong>
+                            <strong style="color:var(--accent);">${esc(tenant.user_id)}</strong>
                             <span style="margin-left:0.75rem;">${esc(tenant.name)}</span>
-                            <span style="margin-left:0.75rem; color:#666; font-size:0.9rem;">${esc(tenant.email)}</span>
+                            <span style="margin-left:0.75rem; color:var(--muted); font-size:0.9rem;">${esc(tenant.email)}</span>
                             <br>
-                            <small style="color:#666;">
+                            <small style="color:var(--muted);">
                                 Property: ${esc(tenant.property_name || 'Unknown')} | 
                                 Rent: ₦${esc(tenant.rent_amount || 0)} |
                                 ${esc(tenant.rental_start_date || 'N/A')} to ${esc(tenant.rental_end_date || 'N/A')}
@@ -256,8 +256,8 @@ async function loadTenantsReport() {
                         </div>
                         <div style="display:flex; gap:0.75rem; align-items:center; margin-top:0.5rem; flex-wrap:wrap;">
                             <span class="status-badge ${esc(statusClass)}">${esc(statusLabel)}</span>
-                            <span style="color:#666; font-size:0.8rem;">Payment: ${esc(tenant.payment_status || 'pending')}</span>
-                            ${tenant.assigned_by ? `<span style="color:#999; font-size:0.8rem;">Assigned by: ${esc(tenant.assigned_by)}</span>` : ''}
+                            <span style="color:var(--muted); font-size:0.8rem;">Payment: ${esc(tenant.payment_status || 'pending')}</span>
+                            ${tenant.assigned_by ? `<span style="color:var(--muted-2); font-size:0.8rem;">Assigned by: ${esc(tenant.assigned_by)}</span>` : ''}
                         </div>
                     </div>
                 `;
@@ -271,8 +271,8 @@ async function loadTenantsReport() {
             document.getElementById('overdueCount').textContent = overdueCount;
         } else {
             container.innerHTML = `
-                <div style="text-align:center; padding:2rem; background:#f8f9fa; border-radius:8px;">
-                    <p style="color:#666;">No tenants under your management.</p>
+                <div style="text-align:center; padding:2rem; background:var(--surface-2); border-radius:8px;">
+                    <p style="color:var(--muted);">No tenants under your management.</p>
                 </div>
             `;
             document.getElementById('expiringSoonCount').textContent = '0';
@@ -281,8 +281,8 @@ async function loadTenantsReport() {
     } catch (error) {
         console.error('Error loading tenants:', error);
         container.innerHTML = `
-            <div style="text-align:center; padding:2rem; background:#f8f9fa; border-radius:8px;">
-                <p style="color:#EF4444;">❌ Error loading tenants: ${esc(error.message)}</p>
+            <div style="text-align:center; padding:2rem; background:var(--surface-2); border-radius:8px;">
+                <p style="color:var(--danger);">❌ Error loading tenants: ${esc(error.message)}</p>
                 <button onclick="loadTenantsReport()" class="btn btn-primary" style="margin-top:0.5rem;">
                     🔄 Retry
                 </button>
@@ -320,16 +320,16 @@ async function loadTeam() {
             
             // Sub-Admins section
             if (data.sub_admins && data.sub_admins.length > 0) {
-                html += `<h4 style="margin-top:1rem;">👑 Sub-Administrators (${esc(data.sub_admins.length)})</h4>`;
+                html += `<h4 style="margin-top:1rem;">Sub-Administrators (${esc(data.sub_admins.length)})</h4>`;
                 data.sub_admins.forEach(subAdmin => {
                     const perms = subAdmin.permissions || {};
                     
                     html += `
                         <div class="team-card">
                             <div>
-                                <strong style="color:#8B5CF6;">${esc(subAdmin.user_id)}</strong>
+                                <strong style="color:var(--accent);">${esc(subAdmin.user_id)}</strong>
                                 <span style="margin-left:0.75rem;">${esc(subAdmin.name)}</span>
-                                <span style="margin-left:0.75rem; color:#666; font-size:0.9rem;">${esc(subAdmin.email)}</span>
+                                <span style="margin-left:0.75rem; color:var(--muted); font-size:0.9rem;">${esc(subAdmin.email)}</span>
                                 <br>
                                 <div style="margin-top:0.25rem;">
                                     <span class="permission-tag ${esc(perms.can_create_agents ? 'enabled' : 'disabled')}">
@@ -361,14 +361,14 @@ async function loadTeam() {
             
             // Agents section
             if (data.agents && data.agents.length > 0) {
-                html += `<h4 style="margin-top:1rem;">🤝 Agents (${esc(data.agents.length)})</h4>`;
+                html += `<h4 style="margin-top:1rem;">Agents (${esc(data.agents.length)})</h4>`;
                 data.agents.forEach(agent => {
                     html += `
                         <div class="team-card">
                             <div>
-                                <strong style="color:#8B5CF6;">${esc(agent.user_id)}</strong>
+                                <strong style="color:var(--accent);">${esc(agent.user_id)}</strong>
                                 <span style="margin-left:0.75rem;">${esc(agent.name)}</span>
-                                <span style="margin-left:0.75rem; color:#666; font-size:0.9rem;">${esc(agent.email)}</span>
+                                <span style="margin-left:0.75rem; color:var(--muted); font-size:0.9rem;">${esc(agent.email)}</span>
                             </div>
                             <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
                                 <span class="badge badge-agent">Agent</span>
@@ -385,9 +385,9 @@ async function loadTeam() {
             
             if (!data.sub_admins || data.sub_admins.length === 0 && (!data.agents || data.agents.length === 0)) {
                 html += `
-                    <div style="text-align:center; padding:2rem; background:#f8f9fa; border-radius:8px;">
-                        <p style="color:#666;">You haven't created any team members yet.</p>
-                        <p style="color:#999; font-size:0.9rem;">Use the "Create User Roles" module to add team members.</p>
+                    <div style="text-align:center; padding:2rem; background:var(--surface-2); border-radius:8px;">
+                        <p style="color:var(--muted);">You haven't created any team members yet.</p>
+                        <p style="color:var(--muted-2); font-size:0.9rem;">Use the "Create User Roles" module to add team members.</p>
                     </div>
                 `;
             }
@@ -396,16 +396,16 @@ async function loadTeam() {
             container.innerHTML = html;
         } else {
             container.innerHTML = `
-                <div style="text-align:center; padding:2rem; background:#f8f9fa; border-radius:8px;">
-                    <p style="color:#EF4444;">❌ ${esc(data.detail || 'Failed to load team data')}</p>
+                <div style="text-align:center; padding:2rem; background:var(--surface-2); border-radius:8px;">
+                    <p style="color:var(--danger);">❌ ${esc(data.detail || 'Failed to load team data')}</p>
                 </div>
             `;
         }
     } catch (error) {
         console.error('Error loading team:', error);
         container.innerHTML = `
-            <div style="text-align:center; padding:2rem; background:#f8f9fa; border-radius:8px;">
-                <p style="color:#EF4444;">❌ Error loading team: ${esc(error.message)}</p>
+            <div style="text-align:center; padding:2rem; background:var(--surface-2); border-radius:8px;">
+                <p style="color:var(--danger);">❌ Error loading team: ${esc(error.message)}</p>
                 <button onclick="loadTeam()" class="btn btn-primary" style="margin-top:0.5rem;">
                     🔄 Retry
                 </button>
@@ -482,8 +482,8 @@ function displayUsers(users, filterType = 'all') {
     
     if (!users || users.length === 0) {
         container.innerHTML = `
-            <div style="text-align:center; padding:2rem; background:#f8f9fa; border-radius:8px;">
-                <p style="color:#666;">No users found matching your criteria.</p>
+            <div style="text-align:center; padding:2rem; background:var(--surface-2); border-radius:8px;">
+                <p style="color:var(--muted);">No users found matching your criteria.</p>
             </div>
         `;
         return;
@@ -492,29 +492,29 @@ function displayUsers(users, filterType = 'all') {
     // Add filter info header
     let html = `
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.75rem; flex-wrap:wrap;">
-            <span style="color:#666; font-size:0.9rem;">
-                Showing <strong>${esc(displayUsers.length)}</strong> user(s) - <span style="color:#8B5CF6;">${esc(filterLabel)}</span>
+            <span style="color:var(--muted); font-size:0.9rem;">
+                Showing <strong>${esc(displayUsers.length)}</strong> user(s) - <span style="color:var(--accent);">${esc(filterLabel)}</span>
             </span>
             <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
                 ${filterType !== 'all' ? `
                     <button onclick="displayUsers(filterUsersByVisibility(allUsers), 'all')" 
-                            style="background:#8B5CF6; color:white; border:none; padding:0.3rem 0.8rem; border-radius:4px; cursor:pointer; font-size:0.8rem;">
+                            style="background:var(--accent); color:white; border:none; padding:0.3rem 0.8rem; border-radius:4px; cursor:pointer; font-size:0.8rem;">
                         Show All Users
                     </button>
                 ` : `
                     <button onclick="displayUsers(filterUsersByVisibility(allUsers), 'tenant')" 
-                            style="background:#10B981; color:white; border:none; padding:0.3rem 0.8rem; border-radius:4px; cursor:pointer; font-size:0.8rem;">
+                            style="background:var(--success); color:white; border:none; padding:0.3rem 0.8rem; border-radius:4px; cursor:pointer; font-size:0.8rem;">
                         Show Tenants Only
                     </button>
                 `}
                 ${filterType !== 'pending' ? `
                     <button onclick="displayUsers(filterUsersByVisibility(allUsers), 'pending')" 
-                            style="background:#F59E0B; color:white; border:none; padding:0.3rem 0.8rem; border-radius:4px; cursor:pointer; font-size:0.8rem;">
+                            style="background:var(--warning); color:white; border:none; padding:0.3rem 0.8rem; border-radius:4px; cursor:pointer; font-size:0.8rem;">
                         Show Pending
                     </button>
                 ` : `
                     <button onclick="displayUsers(filterUsersByVisibility(allUsers), 'tenant')" 
-                            style="background:#10B981; color:white; border:none; padding:0.3rem 0.8rem; border-radius:4px; cursor:pointer; font-size:0.8rem;">
+                            style="background:var(--success); color:white; border:none; padding:0.3rem 0.8rem; border-radius:4px; cursor:pointer; font-size:0.8rem;">
                         Show Tenants Only
                     </button>
                 `}
@@ -522,7 +522,7 @@ function displayUsers(users, filterType = 'all') {
         </div>
         <div style="overflow-x:auto;">
             <table style="width:100%; border-collapse:collapse; font-size:0.9rem;">
-                <thead style="background:#8B5CF6; color:white; position:sticky; top:0; z-index:10;">
+                <thead style="background:var(--accent); color:white; position:sticky; top:0; z-index:10;">
                     <tr>
                         <th style="padding:0.75rem; text-align:left;">User ID</th>
                         <th style="padding:0.75rem; text-align:left;">Name</th>
@@ -537,7 +537,7 @@ function displayUsers(users, filterType = 'all') {
     `;
     
     displayUsers.forEach(user => {
-        const statusColor = user.activity_status === 'Active' ? '#10B981' : '#EF4444';
+        const statusColor = user.activity_status === 'Active' ? 'var(--success)' : 'var(--danger)';
         const statusIcon = user.activity_status === 'Active' ? '🟢' : '🔴';
         const fullName = `${user.first_name || ''} ${user.last_name || ''}`.trim() || user.username || user.user_id;
         
@@ -551,27 +551,27 @@ function displayUsers(users, filterType = 'all') {
         else if (category === 'Tenant') badgeClass = 'badge-tenant';
         
         let tenantStatusDisplay = 'N/A';
-        let tenantStatusColor = '#999';
+        let tenantStatusColor = 'var(--muted-2)';
         if (user.user_category === 'Tenant') {
             if (user.tenant_status === 'active') {
                 tenantStatusDisplay = '✅ Active Tenant';
-                tenantStatusColor = '#10B981';
+                tenantStatusColor = 'var(--success)';
             } else if (user.tenant_status === 'pending') {
                 tenantStatusDisplay = '⏳ Pending Approval';
-                tenantStatusColor = '#F59E0B';
+                tenantStatusColor = 'var(--warning)';
             } else if (user.tenant_status === 'rejected') {
                 tenantStatusDisplay = '❌ Rejected';
-                tenantStatusColor = '#EF4444';
+                tenantStatusColor = 'var(--danger)';
             } else if (user.tenant_status === 'pending_payment') {
                 tenantStatusDisplay = '⏳ Payment Pending';
-                tenantStatusColor = '#F59E0B';
+                tenantStatusColor = 'var(--warning)';
             } else if (user.tenant_status === 'pending_agreement') {
                 tenantStatusDisplay = '📝 Awaiting Signature';
-                tenantStatusColor = '#F59E0B';
+                tenantStatusColor = 'var(--warning)';
             }
         } else if (user.tenant_status === 'pending' && user.user_category !== 'Tenant') {
             tenantStatusDisplay = '⏳ Request Pending';
-            tenantStatusColor = '#F59E0B';
+            tenantStatusColor = 'var(--warning)';
         }
         
         // Check if user is manageable by current user
@@ -601,17 +601,17 @@ function displayUsers(users, filterType = 'all') {
         }
         
         html += `
-            <tr style="border-bottom:1px solid #eee; transition:background 0.2s;" 
-                onmouseover="this.style.background='#f8f9fa'" 
+            <tr style="border-bottom:1px solid var(--border); transition:background 0.2s;" 
+                onmouseover="this.style.background='var(--surface-2)'" 
                 onmouseout="this.style.background='white'">
                 <td style="padding:0.75rem;">
-                    <strong style="color:#8B5CF6;">${esc(user.user_id)}</strong>
+                    <strong style="color:var(--accent);">${esc(user.user_id)}</strong>
                 </td>
                 <td style="padding:0.75rem;">
                     <strong>${esc(fullName)}</strong>
                 </td>
                 <td style="padding:0.75rem;">
-                    <a href="mailto:${esc(user.email)}" style="color:#4B5563; text-decoration:none;">
+                    <a href="mailto:${esc(user.email)}" style="color:var(--ink-2); text-decoration:none;">
                         ${esc(user.email)}
                     </a>
                 </td>
@@ -633,16 +633,16 @@ function displayUsers(users, filterType = 'all') {
                 <td style="padding:0.75rem; text-align:center;">
                     <div style="display:flex; gap:0.5rem; justify-content:center; flex-wrap:wrap;">
                         <button onclick="selectUserForManagement('${escJs(user.user_id)}')" 
-                                style="background:#8B5CF6; color:white; border:none; padding:0.3rem 0.8rem; border-radius:4px; cursor:pointer; font-size:0.8rem;">
+                                style="background:var(--accent); color:white; border:none; padding:0.3rem 0.8rem; border-radius:4px; cursor:pointer; font-size:0.8rem;">
                             Manage
                         </button>
                         ${canManage ? `
                         <button onclick="deleteUser('${escJs(user.user_id)}')" 
-                                style="background:#EF4444; color:white; border:none; padding:0.3rem 0.8rem; border-radius:4px; cursor:pointer; font-size:0.8rem;">
+                                style="background:var(--danger); color:white; border:none; padding:0.3rem 0.8rem; border-radius:4px; cursor:pointer; font-size:0.8rem;">
                             🗑 Delete
                         </button>
                         ` : `
-                        <span style="color:#999; font-size:0.7rem;">Protected</span>
+                        <span style="color:var(--muted-2); font-size:0.7rem;">Protected</span>
                         `}
                     </div>
                 </td>
@@ -654,7 +654,7 @@ function displayUsers(users, filterType = 'all') {
                 </tbody>
             </table>
         </div>
-        <div style="margin-top:0.5rem; color:#666; font-size:0.85rem;">
+        <div style="margin-top:0.5rem; color:var(--muted); font-size:0.85rem;">
             Showing ${esc(displayUsers.length)} user(s) ${esc(filterType === 'tenant' ? '(Active Tenants)' : filterType === 'pending' ? '(Pending)' : '(All Users)')}
         </div>
     `;
@@ -869,7 +869,7 @@ async function manageUser() {
     if (applyButton) {
         showButtonSpinner(applyButton);
     }
-    resultDiv.innerHTML = '<div style="color:#8B5CF6;">⏳ Processing request...</div>';
+    resultDiv.innerHTML = '<div style="color:var(--accent);">⏳ Processing request...</div>';
     
     try {
         const response = await fetch('/api/admin/manage_user_status', {
@@ -964,7 +964,7 @@ async function assignTenantToProperty() {
     if (assignButton) {
         showButtonSpinner(assignButton);
     }
-    resultDiv.innerHTML = '<div style="color:#8B5CF6;">⏳ Submitting tenant request...</div>';
+    resultDiv.innerHTML = '<div style="color:var(--accent);">⏳ Submitting tenant request...</div>';
     
     try {
         const response = await fetch('/api/admin/request_tenant_assignment', {
@@ -1031,40 +1031,40 @@ async function loadPendingTenantRequests() {
             
             data.requests.forEach(req => {
                 html += `
-                    <div style="border:1px solid #eee; padding:1rem; border-radius:8px; margin-bottom:0.75rem;">
+                    <div style="border:1px solid var(--border); padding:1rem; border-radius:8px; margin-bottom:0.75rem;">
                         <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap;">
                             <div>
-                                <strong style="color:#8B5CF6;">${esc(req.user_id)}</strong>
+                                <strong style="color:var(--accent);">${esc(req.user_id)}</strong>
                                 <span style="margin-left:0.75rem;">${esc(req.user_name || req.user_id)}</span>
                                 <br>
-                                <small style="color:#666;">
+                                <small style="color:var(--muted);">
                                     Property: ${esc(req.property_name)} | 
                                     Price: ₦${esc(req.property_price || 0)} |
                                     Requested by: ${esc(req.requested_by_name || req.requested_by)}
                                 </small>
                                 ${req.rental_start_date && req.rental_end_date ? `
                                 <br>
-                                <small style="color:#10B981;">
+                                <small style="color:var(--success);">
                                     Rental Period: ${esc(req.rental_start_date)} to ${esc(req.rental_end_date)}
                                 </small>
                                 ` : `
                                 <br>
-                                <small style="color:#F59E0B;">
+                                <small style="color:var(--warning);">
                                     ⚠️ Rental dates not set - required for approval
                                 </small>
                                 `}
                                 <br>
-                                <small style="color:#999;">
+                                <small style="color:var(--muted-2);">
                                     Requested: ${esc(new Date(req.requested_at).toLocaleDateString())}
                                 </small>
                             </div>
                             <div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.5rem;">
                                 <button onclick="showApproveRequestForm('${escJs(req.id)}')" 
-                                        class="btn btn-primary" style="background:#10B981; font-size:0.85rem;">
+                                        class="btn btn-primary" style="background:var(--success); font-size:0.85rem;">
                                     ✅ Approve
                                 </button>
                                 <button onclick="rejectTenantRequest('${escJs(req.id)}')" 
-                                        class="btn btn-primary" style="background:#EF4444; font-size:0.85rem;">
+                                        class="btn btn-primary" style="background:var(--danger); font-size:0.85rem;">
                                     ❌ Reject
                                 </button>
                             </div>
@@ -1077,8 +1077,8 @@ async function loadPendingTenantRequests() {
             container.innerHTML = html;
         } else {
             container.innerHTML = `
-                <div style="text-align:center; padding:2rem; background:#f8f9fa; border-radius:8px;">
-                    <p style="color:#666;">No pending tenant requests at this time.</p>
+                <div style="text-align:center; padding:2rem; background:var(--surface-2); border-radius:8px;">
+                    <p style="color:var(--muted);">No pending tenant requests at this time.</p>
                 </div>
             `;
         }
@@ -1099,7 +1099,7 @@ async function rejectTenantRequest(requestId) {
     const resultDiv = document.getElementById('tenantRequestActionResult');
     const rejectButton = document.querySelector('#tenantRequestsContainer .btn-danger');
     
-    resultDiv.innerHTML = '<div style="color:#8B5CF6;">⏳ Processing rejection...</div>';
+    resultDiv.innerHTML = '<div style="color:var(--accent);">⏳ Processing rejection...</div>';
     
     try {
         const response = await fetch('/api/admin/approve_tenant_request', {
@@ -1157,28 +1157,28 @@ async function loadPendingPayments() {
             );
             
             if (pendingPayments.length === 0) {
-                container.innerHTML = '<p style="color:#666;">No pending payment confirmations at this time.</p>';
+                container.innerHTML = '<p style="color:var(--muted);">No pending payment confirmations at this time.</p>';
                 return;
             }
             
             let html = '<div style="margin-top:0.5rem;">';
             pendingPayments.forEach(user => {
                 html += `
-                    <div style="border:1px solid #F59E0B; padding:1rem; border-radius:8px; margin-bottom:0.5rem; background:#FFFBEB;">
+                    <div style="border:1px solid var(--warning); padding:1rem; border-radius:8px; margin-bottom:0.5rem; background:var(--warning-tint);">
                         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap;">
                             <div>
-                                <strong style="color:#8B5CF6;">${esc(user.user_id)}</strong>
+                                <strong style="color:var(--accent);">${esc(user.user_id)}</strong>
                                 <span style="margin-left:0.75rem;">${esc(user.first_name)} ${esc(user.last_name)}</span>
                                 <br>
-                                <small style="color:#666;">
+                                <small style="color:var(--muted);">
                                     Rent: ₦${esc(user.rent_amount || 0)} | 
                                     ${esc(user.rental_start_date)} to ${esc(user.rental_end_date)}
                                 </small>
-                                ${user.payment_reference ? `<br><small style="color:#8B5CF6;">Payment Ref: ${esc(user.payment_reference)}</small>` : ''}
+                                ${user.payment_reference ? `<br><small style="color:var(--accent);">Payment Ref: ${esc(user.payment_reference)}</small>` : ''}
                             </div>
                             <div style="display:flex; gap:0.5rem; margin-top:0.5rem;">
                                 <button onclick="verifyPaymentAndActivate('${escJs(user.user_id)}')" 
-                                        class="btn btn-primary" style="background:#10B981; font-size:0.85rem;">
+                                        class="btn btn-primary" style="background:var(--success); font-size:0.85rem;">
                                     ✅ Verify & Activate
                                 </button>
                             </div>
@@ -1191,7 +1191,7 @@ async function loadPendingPayments() {
         }
     } catch (error) {
         console.error('Error loading pending payments:', error);
-        container.innerHTML = `<p style="color:#EF4444;">Error loading pending payments</p>`;
+        container.innerHTML = `<p style="color:var(--danger);">Error loading pending payments</p>`;
     }
 }
 
@@ -1208,7 +1208,7 @@ async function verifyPaymentAndActivate(userId) {
     
     const container = document.getElementById('pendingPaymentsContainer');
     
-    container.innerHTML = '<div style="color:#8B5CF6;">⏳ Processing activation...</div>';
+    container.innerHTML = '<div style="color:var(--accent);">⏳ Processing activation...</div>';
     
     try {
         const response = await fetch('/api/admin/verify_payment_and_activate', {
@@ -1253,8 +1253,8 @@ async function verifyPaymentAndActivate(userId) {
 function showApproveRequestForm(requestId) {
     const container = document.getElementById('tenantRequestActionResult');
     container.innerHTML = `
-        <div style="border:2px solid #8B5CF6; padding:1.5rem; border-radius:8px; background:#f5f3ff; margin-top:1rem;">
-            <h4 style="margin-top:0;">📝 Approve Tenant Request</h4>
+        <div style="border:2px solid var(--accent); padding:1.5rem; border-radius:8px; background:var(--accent-tint); margin-top:1rem;">
+            <h4 style="margin-top:0;">Approve Tenant Request</h4>
             <p>Set the rental period for this tenant:</p>
             
             <div style="display:flex; gap:1rem; flex-wrap:wrap; margin:1rem 0;">
@@ -1270,7 +1270,7 @@ function showApproveRequestForm(requestId) {
             
             <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
                 <button onclick="approveTenantRequestWithDates('${escJs(requestId)}')" 
-                        class="btn btn-primary" style="background:#10B981;">
+                        class="btn btn-primary" style="background:var(--success);">
                     ✅ Approve with Dates
                 </button>
                 <button onclick="document.getElementById('tenantRequestActionResult').innerHTML=''" 
@@ -1318,7 +1318,7 @@ async function approveTenantRequestWithDates(requestId) {
     if (approveButton) {
         showButtonSpinner(approveButton);
     }
-    resultDiv.innerHTML = '<div style="color:#8B5CF6;">⏳ Processing approval...</div>';
+    resultDiv.innerHTML = '<div style="color:var(--accent);">⏳ Processing approval...</div>';
     
     try {
         const response = await fetch('/api/admin/approve_tenant_request', {
@@ -1391,7 +1391,7 @@ document.getElementById('createSubAdminForm')?.addEventListener('submit', functi
     if (submitButton) {
         showButtonSpinner(submitButton);
     }
-    resultDiv.innerHTML = '<div style="color:#8B5CF6;">⏳ Creating user...</div>';
+    resultDiv.innerHTML = '<div style="color:var(--accent);">⏳ Creating user...</div>';
     
     fetch('/api/admin/create_sub_admin', {
         method: 'POST',
@@ -1446,7 +1446,7 @@ document.getElementById('createAgentForm')?.addEventListener('submit', function(
     if (submitButton) {
         showButtonSpinner(submitButton);
     }
-    resultDiv.innerHTML = '<div style="color:#8B5CF6;">⏳ Creating Agent...</div>';
+    resultDiv.innerHTML = '<div style="color:var(--accent);">⏳ Creating Agent...</div>';
     
     fetch('/api/admin/create_agent', {
         method: 'POST',
@@ -1487,7 +1487,7 @@ document.getElementById('createBuildingForm')?.addEventListener('submit', functi
     if (submitButton) {
         showButtonSpinner(submitButton);
     }
-    resultDiv.innerHTML = '<div style="color:#8B5CF6;">⏳ Creating building...</div>';
+    resultDiv.innerHTML = '<div style="color:var(--accent);">⏳ Creating building...</div>';
     
     fetch('/api/admin/create_building', {
         method: 'POST',
@@ -1544,9 +1544,9 @@ document.getElementById('createPropertyForm')?.addEventListener('submit', functi
     }
     
     if (count > 1) {
-        resultDiv.innerHTML = `<div style="color:#8B5CF6;">⏳ Creating ${esc(count)} properties... This may take a moment.</div>`;
+        resultDiv.innerHTML = `<div style="color:var(--accent);">⏳ Creating ${esc(count)} properties... This may take a moment.</div>`;
     } else {
-        resultDiv.innerHTML = '<div style="color:#8B5CF6;">⏳ Creating property...</div>';
+        resultDiv.innerHTML = '<div style="color:var(--accent);">⏳ Creating property...</div>';
     }
     
     // Use the batch endpoint if count > 1
@@ -1641,24 +1641,24 @@ function showAgreementPrompt(propertyId, propertyName) {
     
     promptDiv.innerHTML = `
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
-            <h3 style="margin:0; color:#8B5CF6;">📄 Create Agreement</h3>
+            <h3 style="margin:0; color:var(--accent);">Create Agreement</h3>
             <button onclick="closeAgreementPrompt()" 
-                    style="background:#EF4444; color:white; border:none; border-radius:50%; width:30px; height:30px; cursor:pointer; font-size:1.2rem;">×</button>
+                    style="background:var(--danger); color:white; border:none; border-radius:50%; width:30px; height:30px; cursor:pointer; font-size:1.2rem;">×</button>
         </div>
-        <p style="color:#666; margin-bottom:0.5rem;">
+        <p style="color:var(--muted); margin-bottom:0.5rem;">
             Property <strong>"${esc(propertyName)}"</strong> created successfully!
         </p>
-        <p style="color:#666; margin-bottom:1rem;">
+        <p style="color:var(--muted); margin-bottom:1rem;">
             Would you like to create an agreement/contract for this property?
         </p>
         
         <div style="display:flex; flex-direction:column; gap:0.75rem;">
             <button onclick="openAgreementFromTemplate('${escJs(propertyId)}', '${escJs(propertyName)}')" 
-                    class="btn btn-primary" style="background:#10B981; width:100%;">
+                    class="btn btn-primary" style="background:var(--success); width:100%;">
                 📝 Create Agreement from Template
             </button>
             <button onclick="createNewAgreement('${escJs(propertyId)}', '${escJs(propertyName)}')" 
-                    class="btn btn-primary" style="background:#8B5CF6; width:100%;">
+                    class="btn btn-primary" style="background:var(--accent); width:100%;">
                 ✏️ Create New Agreement
             </button>
             <button onclick="closeAgreementPrompt()" 
@@ -1748,18 +1748,18 @@ function showTemplateSelection(propertyId, propertyName, templates) {
     `;
     
     let templatesHtml = templates.map(t => `
-        <div style="border:1px solid #e0e0e0; padding:0.75rem 1rem; border-radius:6px; cursor:pointer; transition:background 0.2s;"
-             onmouseover="this.style.background='#f5f3ff'"
+        <div style="border:1px solid var(--border); padding:0.75rem 1rem; border-radius:6px; cursor:pointer; transition:background 0.2s;"
+             onmouseover="this.style.background='var(--accent-tint)'"
              onmouseout="this.style.background='white'"
              onclick="selectTemplateAndCreateAgreement('${escJs(propertyId)}', '${escJs(propertyName)}', '${escJs(t.id)}')">
             <div style="display:flex; justify-content:space-between; align-items:center;">
                 <div>
-                    <strong style="color:#8B5CF6;">${esc(t.name || 'Template')}</strong>
-                    <div style="font-size:0.85rem; color:#666; margin-top:0.1rem;">
+                    <strong style="color:var(--accent);">${esc(t.name || 'Template')}</strong>
+                    <div style="font-size:0.85rem; color:var(--muted); margin-top:0.1rem;">
                         Property: ${esc(t.property_name || 'N/A')} | Rent: ₦${esc(t.rent_amount || 0)}
                     </div>
                 </div>
-                <span style="color:#10B981; font-size:0.8rem;">${esc(new Date(t.created_at).toLocaleDateString())}</span>
+                <span style="color:var(--success); font-size:0.8rem;">${esc(new Date(t.created_at).toLocaleDateString())}</span>
             </div>
         </div>
     `).join('');
@@ -1781,11 +1781,11 @@ function showTemplateSelection(propertyId, propertyName, templates) {
     
     selectionDiv.innerHTML = `
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
-            <h3 style="margin:0; color:#8B5CF6;">📋 Select Agreement Template</h3>
+            <h3 style="margin:0; color:var(--accent);">Select Agreement Template</h3>
             <button onclick="closeTemplateSelection()" 
-                    style="background:#EF4444; color:white; border:none; border-radius:50%; width:30px; height:30px; cursor:pointer; font-size:1.2rem;">×</button>
+                    style="background:var(--danger); color:white; border:none; border-radius:50%; width:30px; height:30px; cursor:pointer; font-size:1.2rem;">×</button>
         </div>
-        <p style="color:#666; margin-bottom:1rem;">
+        <p style="color:var(--muted); margin-bottom:1rem;">
             Select an existing agreement to use as a template for <strong>"${esc(propertyName)}"</strong>
         </p>
         
@@ -1795,7 +1795,7 @@ function showTemplateSelection(propertyId, propertyName, templates) {
         
         <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
             <button onclick="createNewAgreement('${escJs(propertyId)}', '${escJs(propertyName)}')" 
-                    class="btn btn-primary" style="background:#8B5CF6; flex:1;">
+                    class="btn btn-primary" style="background:var(--accent); flex:1;">
                 ✏️ Create New Instead
             </button>
             <button onclick="closeTemplateSelection()" 
@@ -1957,13 +1957,13 @@ function showAgreementForm(propertyId, propertyName, template = null) {
             
             formDiv.innerHTML = `
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
-                    <h3 style="margin:0; color:#8B5CF6;">📝 Create Agreement</h3>
+                    <h3 style="margin:0; color:var(--accent);">Create Agreement</h3>
                     <button onclick="document.getElementById('agreementFormOverlay').remove()" 
-                            style="background:#EF4444; color:white; border:none; border-radius:50%; width:30px; height:30px; cursor:pointer; font-size:1.2rem;">×</button>
+                            style="background:var(--danger); color:white; border:none; border-radius:50%; width:30px; height:30px; cursor:pointer; font-size:1.2rem;">×</button>
                 </div>
-                <p style="color:#666; margin-bottom:1rem;">
+                <p style="color:var(--muted); margin-bottom:1rem;">
                     Create an agreement/contract for <strong>"${esc(propertyName)}"</strong>
-                    ${template ? '<span style="color:#10B981;"> (Template loaded)</span>' : ''}
+                    ${template ? '<span style="color:var(--success);"> (Template loaded)</span>' : ''}
                 </p>
                 
                 <form id="agreementForm" style="display:flex; flex-direction:column; gap:0.75rem;">
@@ -1981,7 +1981,7 @@ function showAgreementForm(propertyId, propertyName, template = null) {
                         <select id="agreementTenantId" class="form-control" required>
                             ${tenantOptions}
                         </select>
-                        ${tenants.length === 0 ? '<small style="color:#F59E0B;">⚠️ No active tenants found. Please create a tenant first.</small>' : ''}
+                        ${tenants.length === 0 ? '<small style="color:var(--warning);">⚠️ No active tenants found. Please create a tenant first.</small>' : ''}
                     </div>
                     
                     <div style="display:grid; grid-template-columns: 1fr 1fr; gap:0.75rem;">
@@ -2009,7 +2009,7 @@ function showAgreementForm(propertyId, propertyName, template = null) {
                     </div>
                     
                     <div style="display:flex; gap:0.5rem; margin-top:0.5rem;">
-                        <button type="submit" class="btn btn-primary" style="background:#10B981; flex:1;">
+                        <button type="submit" class="btn btn-primary" style="background:var(--success); flex:1;">
                             📄 Create Agreement
                         </button>
                         <button type="button" onclick="document.getElementById('agreementFormOverlay').remove()" 
@@ -2101,7 +2101,7 @@ async function submitAgreementForm() {
     if (submitButton) {
         showButtonSpinner(submitButton);
     }
-    resultDiv.innerHTML = '<div style="color:#8B5CF6;">⏳ Creating agreement...</div>';
+    resultDiv.innerHTML = '<div style="color:var(--accent);">⏳ Creating agreement...</div>';
     
     try {
         const response = await fetch('/api/agreements/create_agreement', {
@@ -2114,7 +2114,7 @@ async function submitAgreementForm() {
         if (result.success) {
             resultDiv.innerHTML = `
                 <div class="alert alert-success">✅ ${esc(result.message)}</div>
-                <p style="margin-top:0.5rem; color:#10B981;">🎉 Agreement created successfully!</p>
+                <p style="margin-top:0.5rem; color:var(--success);">🎉 Agreement created successfully!</p>
             `;
             showToast('✅ Agreement created successfully!', 'success');
             
@@ -2134,9 +2134,9 @@ async function submitAgreementForm() {
                 const resultDiv = document.getElementById('createPropertyResult');
                 if (resultDiv) {
                     resultDiv.innerHTML += `
-                        <div style="margin-top:1rem; padding:1rem; background:#D1FAE5; border-radius:8px; border-left:4px solid #10B981;">
-                            <strong style="color:#065F46;">✅ Agreement created successfully!</strong>
-                            <p style="color:#065F46; margin-top:0.25rem;">The tenant has been notified to review and sign the agreement.</p>
+                        <div style="margin-top:1rem; padding:1rem; background:var(--success-tint); border-radius:8px; border-left:4px solid var(--success);">
+                            <strong style="color:var(--success-ink);">✅ Agreement created successfully!</strong>
+                            <p style="color:var(--success-ink); margin-top:0.25rem;">The tenant has been notified to review and sign the agreement.</p>
                         </div>
                     `;
                 }
@@ -2191,7 +2191,7 @@ function updatePropertyNamePreview() {
         if (count > 1) {
             preview.innerHTML = `
                 ${esc(name)} - Unit 1<br>
-                <span style="color:#999; font-size:0.8rem;">... through ${esc(name)} - Unit ${esc(count)}</span>
+                <span style="color:var(--muted-2); font-size:0.8rem;">... through ${esc(name)} - Unit ${esc(count)}</span>
             `;
         } else {
             preview.textContent = name;
@@ -2224,7 +2224,7 @@ document.getElementById('buildingPhotos')?.addEventListener('change', function(e
         reader.onload = function(e) {
             const img = document.createElement('img');
             img.src = e.target.result;
-            img.style.cssText = 'width:100px; height:100px; object-fit:cover; border-radius:8px; border:1px solid #ddd;';
+            img.style.cssText = 'width:100px; height:100px; object-fit:cover; border-radius:8px; border:1px solid var(--border-strong);';
             preview.appendChild(img);
         };
         reader.readAsDataURL(file);
@@ -2253,7 +2253,7 @@ document.getElementById('propertyPhotos')?.addEventListener('change', function(e
         reader.onload = function(e) {
             const img = document.createElement('img');
             img.src = e.target.result;
-            img.style.cssText = 'width:100px; height:100px; object-fit:cover; border-radius:8px; border:1px solid #ddd;';
+            img.style.cssText = 'width:100px; height:100px; object-fit:cover; border-radius:8px; border:1px solid var(--border-strong);';
             preview.appendChild(img);
         };
         reader.readAsDataURL(file);
@@ -2361,7 +2361,7 @@ function loadTenantRequests() {
     try {
         const container = document.getElementById('tenantRequestsContainer');
         if (container) {
-            container.innerHTML = '<div style="color:#8B5CF6;">⏳ Loading requests...</div>';
+            container.innerHTML = '<div style="color:var(--accent);">⏳ Loading requests...</div>';
         }
         // The actual implementation would be here
     } catch (error) {
@@ -2393,7 +2393,7 @@ document.getElementById('createAgreementForm')?.addEventListener('submit', funct
     if (submitButton) {
         showButtonSpinner(submitButton);
     }
-    resultDiv.innerHTML = '<div style="color:#8B5CF6;">⏳ Creating agreement...</div>';
+    resultDiv.innerHTML = '<div style="color:var(--accent);">⏳ Creating agreement...</div>';
     
     fetch('/api/agreements/create_agreement', {
         method: 'POST',
@@ -2441,7 +2441,7 @@ document.getElementById('createWarningForm')?.addEventListener('submit', functio
     if (submitButton) {
         showButtonSpinner(submitButton);
     }
-    resultDiv.innerHTML = '<div style="color:#8B5CF6;">⏳ Sending warning letter...</div>';
+    resultDiv.innerHTML = '<div style="color:var(--accent);">⏳ Sending warning letter...</div>';
     
     fetch('/api/agreements/create_warning', {
         method: 'POST',
@@ -2489,7 +2489,7 @@ document.getElementById('createEvictionForm')?.addEventListener('submit', functi
     if (submitButton) {
         showButtonSpinner(submitButton);
     }
-    resultDiv.innerHTML = '<div style="color:#8B5CF6;">⏳ Issuing eviction notice...</div>';
+    resultDiv.innerHTML = '<div style="color:var(--accent);">⏳ Issuing eviction notice...</div>';
     
     fetch('/api/agreements/create_eviction', {
         method: 'POST',
@@ -2543,7 +2543,7 @@ async function submitTenantRequest() {
     }
     
     const resultDiv = document.getElementById('tenantRequestResult');
-    resultDiv.innerHTML = '<div style="color:#8B5CF6;">⏳ Submitting request...</div>';
+    resultDiv.innerHTML = '<div style="color:var(--accent);">⏳ Submitting request...</div>';
     
     try {
         const response = await fetch('/api/admin/request_tenant_assignment', {
@@ -2598,15 +2598,15 @@ async function loadBuildingsForManagement() {
                 html += `
                     <div class="building-card">
                         <div>
-                            <strong style="color:#8B5CF6;">${esc(building.name)}</strong>
-                            <span style="margin-left:0.75rem; color:#666; font-size:0.9rem;">${esc(building.address)}</span>
+                            <strong style="color:var(--accent);">${esc(building.name)}</strong>
+                            <span style="margin-left:0.75rem; color:var(--muted); font-size:0.9rem;">${esc(building.address)}</span>
                             <br>
-                            <small style="color:#666;">
+                            <small style="color:var(--muted);">
                                 ${esc(building.unit_type)} | ${esc(building.number_of_units)} units | ${esc(building.category)}
                                 ${building.state ? `| ${esc(building.state)}` : ''}
                             </small>
                             <br>
-                            <small style="color:#999;">
+                            <small style="color:var(--muted-2);">
                                 Created: ${esc(new Date(building.created_at).toLocaleDateString())} | 
                                 By: ${esc(building.created_by_name || building.created_by || 'Unknown')}
                                 ${photoCount > 0 ? `| 📷 ${esc(photoCount)} photos` : ''}
@@ -2631,17 +2631,17 @@ async function loadBuildingsForManagement() {
             container.innerHTML = html;
         } else {
             container.innerHTML = `
-                <div style="text-align:center; padding:2rem; background:#f8f9fa; border-radius:8px;">
-                    <p style="color:#666;">No buildings found.</p>
-                    <p style="color:#999; font-size:0.9rem;">Create a building using the "Create Building & Property" module.</p>
+                <div style="text-align:center; padding:2rem; background:var(--surface-2); border-radius:8px;">
+                    <p style="color:var(--muted);">No buildings found.</p>
+                    <p style="color:var(--muted-2); font-size:0.9rem;">Create a building using the "Create Building & Property" module.</p>
                 </div>
             `;
         }
     } catch (error) {
         console.error('Error loading buildings:', error);
         container.innerHTML = `
-            <div style="text-align:center; padding:2rem; background:#f8f9fa; border-radius:8px;">
-                <p style="color:#EF4444;">❌ Error loading buildings: ${esc(error.message)}</p>
+            <div style="text-align:center; padding:2rem; background:var(--surface-2); border-radius:8px;">
+                <p style="color:var(--danger);">❌ Error loading buildings: ${esc(error.message)}</p>
                 <button onclick="loadBuildingsForManagement()" class="btn btn-primary" style="margin-top:0.5rem;">
                     🔄 Retry
                 </button>
@@ -2680,24 +2680,24 @@ async function loadPropertiesForManagement() {
                 let occupantDisplay = '';
                 if (!property.available && property.occupied_by) {
                     if (property.occupant_name) {
-                        occupantDisplay = `<span style="color:#8B5CF6;">👤 Occupant: ${esc(property.occupant_name)} (${esc(property.occupied_by)})</span>`;
+                        occupantDisplay = `<span style="color:var(--accent);">👤 Occupant: ${esc(property.occupant_name)} (${esc(property.occupied_by)})</span>`;
                     } else {
-                        occupantDisplay = `<span style="color:#8B5CF6;">👤 Occupant: ${esc(property.occupied_by)}</span>`;
+                        occupantDisplay = `<span style="color:var(--accent);">👤 Occupant: ${esc(property.occupied_by)}</span>`;
                     }
                 }
                 
                 html += `
                     <div class="property-card">
                         <div>
-                            <strong style="color:#8B5CF6;">${esc(property.name)}</strong>
-                            <span style="margin-left:0.75rem; color:#666; font-size:0.9rem;">${esc(property.building_name || 'No Building')}</span>
+                            <strong style="color:var(--accent);">${esc(property.name)}</strong>
+                            <span style="margin-left:0.75rem; color:var(--muted); font-size:0.9rem;">${esc(property.building_name || 'No Building')}</span>
                             <br>
-                            <small style="color:#666;">
+                            <small style="color:var(--muted);">
                                 ₦${esc(property.price)} | ${esc(property.visibility || 'local')}
                                 ${property.occupied_by ? `| ${occupantDisplay}` : ''}
                             </small>
                             <br>
-                            <small style="color:#999;">
+                            <small style="color:var(--muted-2);">
                                 Created: ${esc(new Date(property.created_at).toLocaleDateString())} | 
                                 By: ${esc(property.created_by_name || property.created_by || 'Unknown')}
                                 ${photoCount > 0 ? `| 📷 ${esc(photoCount)} photos` : ''}
@@ -2708,7 +2708,7 @@ async function loadPropertiesForManagement() {
                             </span>
                             ${!property.available && property.rental_start_date && property.rental_end_date ? `
                             <br>
-                            <small style="color:#666;">
+                            <small style="color:var(--muted);">
                                 📅 Rental: ${esc(property.rental_start_date)} to ${esc(property.rental_end_date)}
                             </small>
                             ` : ''}
@@ -2732,17 +2732,17 @@ async function loadPropertiesForManagement() {
             container.innerHTML = html;
         } else {
             container.innerHTML = `
-                <div style="text-align:center; padding:2rem; background:#f8f9fa; border-radius:8px;">
-                    <p style="color:#666;">No properties found.</p>
-                    <p style="color:#999; font-size:0.9rem;">Create a property using the "Create Building & Property" module.</p>
+                <div style="text-align:center; padding:2rem; background:var(--surface-2); border-radius:8px;">
+                    <p style="color:var(--muted);">No properties found.</p>
+                    <p style="color:var(--muted-2); font-size:0.9rem;">Create a property using the "Create Building & Property" module.</p>
                 </div>
             `;
         }
     } catch (error) {
         console.error('Error loading properties:', error);
         container.innerHTML = `
-            <div style="text-align:center; padding:2rem; background:#f8f9fa; border-radius:8px;">
-                <p style="color:#EF4444;">❌ Error loading properties: ${esc(error.message)}</p>
+            <div style="text-align:center; padding:2rem; background:var(--surface-2); border-radius:8px;">
+                <p style="color:var(--danger);">❌ Error loading properties: ${esc(error.message)}</p>
                 <button onclick="loadPropertiesForManagement()" class="btn btn-primary" style="margin-top:0.5rem;">
                     🔄 Retry
                 </button>
@@ -2772,7 +2772,7 @@ async function loadAllUsersForManagement() {
         if (data.success && data.users && data.users.length > 0) {
             let html = `<div style="margin-top:0.5rem; overflow-x:auto;">
                 <table style="width:100%; border-collapse:collapse; font-size:0.9rem;">
-                    <thead style="background:#8B5CF6; color:white; position:sticky; top:0; z-index:10;">
+                    <thead style="background:var(--accent); color:white; position:sticky; top:0; z-index:10;">
                         <tr>
                             <th style="padding:0.75rem; text-align:left;">User ID</th>
                             <th style="padding:0.75rem; text-align:left;">Name</th>
@@ -2787,7 +2787,7 @@ async function loadAllUsersForManagement() {
             `;
             
             data.users.forEach(user => {
-                const statusColor = user.activity_status === 'Active' ? '#10B981' : '#EF4444';
+                const statusColor = user.activity_status === 'Active' ? 'var(--success)' : 'var(--danger)';
                 const statusIcon = user.activity_status === 'Active' ? '🟢' : '🔴';
                 const fullName = `${user.first_name || ''} ${user.last_name || ''}`.trim() || user.username || user.user_id;
                 
@@ -2801,15 +2801,15 @@ async function loadAllUsersForManagement() {
                 else if (category === 'Tenant') badgeClass = 'badge-tenant';
                 
                 let tenantStatusDisplay = user.tenant_status_display || 'N/A';
-                let tenantStatusColor = '#999';
+                let tenantStatusColor = 'var(--muted-2)';
                 if (tenantStatusDisplay.includes('Active Tenant')) {
-                    tenantStatusColor = '#10B981';
+                    tenantStatusColor = 'var(--success)';
                 } else if (tenantStatusDisplay.includes('Payment Pending')) {
-                    tenantStatusColor = '#F59E0B';
+                    tenantStatusColor = 'var(--warning)';
                 } else if (tenantStatusDisplay.includes('Pending Approval')) {
-                    tenantStatusColor = '#8B5CF6';
+                    tenantStatusColor = 'var(--accent)';
                 } else if (tenantStatusDisplay.includes('Request Pending')) {
-                    tenantStatusColor = '#8B5CF6';
+                    tenantStatusColor = 'var(--accent)';
                 }
                 
                 // Check if user can be deleted by current user
@@ -2828,17 +2828,17 @@ async function loadAllUsersForManagement() {
                 }
                 
                 html += `
-                    <tr style="border-bottom:1px solid #eee; transition:background 0.2s;" 
-                        onmouseover="this.style.background='#f8f9fa'" 
+                    <tr style="border-bottom:1px solid var(--border); transition:background 0.2s;" 
+                        onmouseover="this.style.background='var(--surface-2)'" 
                         onmouseout="this.style.background='white'">
                         <td style="padding:0.75rem;">
-                            <strong style="color:#8B5CF6;">${esc(user.user_id)}</strong>
+                            <strong style="color:var(--accent);">${esc(user.user_id)}</strong>
                         </td>
                         <td style="padding:0.75rem;">
                             <strong>${esc(fullName)}</strong>
                         </td>
                         <td style="padding:0.75rem;">
-                            <a href="mailto:${esc(user.email)}" style="color:#4B5563; text-decoration:none;">
+                            <a href="mailto:${esc(user.email)}" style="color:var(--ink-2); text-decoration:none;">
                                 ${esc(user.email)}
                             </a>
                         </td>
@@ -2867,7 +2867,7 @@ async function loadAllUsersForManagement() {
                                     🗑️ Delete
                                 </button>
                                 ` : `
-                                <span style="color:#999; font-size:0.7rem;">Protected</span>
+                                <span style="color:var(--muted-2); font-size:0.7rem;">Protected</span>
                                 `}
                             </div>
                         </td>
@@ -2878,23 +2878,23 @@ async function loadAllUsersForManagement() {
             html += `
                     </tbody>
                 </table>
-                <div style="margin-top:0.5rem; color:#666; font-size:0.85rem;">
+                <div style="margin-top:0.5rem; color:var(--muted); font-size:0.85rem;">
                     Showing ${esc(data.users.length)} user(s)
                 </div>
             </div>`;
             container.innerHTML = html;
         } else {
             container.innerHTML = `
-                <div style="text-align:center; padding:2rem; background:#f8f9fa; border-radius:8px;">
-                    <p style="color:#666;">No users found.</p>
+                <div style="text-align:center; padding:2rem; background:var(--surface-2); border-radius:8px;">
+                    <p style="color:var(--muted);">No users found.</p>
                 </div>
             `;
         }
     } catch (error) {
         console.error('Error loading users:', error);
         container.innerHTML = `
-            <div style="text-align:center; padding:2rem; background:#f8f9fa; border-radius:8px;">
-                <p style="color:#EF4444;">❌ Error loading users: ${esc(error.message)}</p>
+            <div style="text-align:center; padding:2rem; background:var(--surface-2); border-radius:8px;">
+                <p style="color:var(--danger);">❌ Error loading users: ${esc(error.message)}</p>
                 <button onclick="loadAllUsersForManagement()" class="btn btn-primary" style="margin-top:0.5rem;">
                     🔄 Retry
                 </button>
@@ -3062,7 +3062,7 @@ function switchTab(moduleId, tabId) {
     
     // Reset all tabs in this module
     tabButtons.forEach(btn => {
-        btn.style.color = '#666';
+        btn.style.color = 'var(--muted)';
         btn.style.borderBottom = '3px solid transparent';
         btn.classList.remove('active');
     });
@@ -3072,12 +3072,12 @@ function switchTab(moduleId, tabId) {
     });
     
     // Activate the selected tab
-    targetButton.style.color = targetButton.dataset.tab === 'tabAgreement' ? '#10B981' : 
-                               targetButton.dataset.tab === 'tabWarning' ? '#F59E0B' : 
-                               targetButton.dataset.tab === 'tabEviction' ? '#EF4444' : '#8B5CF6';
-    targetButton.style.borderBottom = '3px solid ' + (targetButton.dataset.tab === 'tabAgreement' ? '#10B981' : 
-                                                       targetButton.dataset.tab === 'tabWarning' ? '#F59E0B' : 
-                                                       targetButton.dataset.tab === 'tabEviction' ? '#EF4444' : '#8B5CF6');
+    targetButton.style.color = targetButton.dataset.tab === 'tabAgreement' ? 'var(--success)' : 
+                               targetButton.dataset.tab === 'tabWarning' ? 'var(--warning)' : 
+                               targetButton.dataset.tab === 'tabEviction' ? 'var(--danger)' : 'var(--accent)';
+    targetButton.style.borderBottom = '3px solid ' + (targetButton.dataset.tab === 'tabAgreement' ? 'var(--success)' : 
+                                                       targetButton.dataset.tab === 'tabWarning' ? 'var(--warning)' : 
+                                                       targetButton.dataset.tab === 'tabEviction' ? 'var(--danger)' : 'var(--accent)');
     targetButton.classList.add('active');
     
     // Show the target content
@@ -3122,9 +3122,9 @@ async function editBuilding(buildingId) {
             
             editForm.innerHTML = `
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
-                    <h3 style="margin:0; color:#8B5CF6;">✏️ Edit Building</h3>
+                    <h3 style="margin:0; color:var(--accent);">Edit Building</h3>
                     <button onclick="document.getElementById('buildingEditForm').remove()" 
-                            style="background:#EF4444; color:white; border:none; border-radius:50%; width:30px; height:30px; cursor:pointer; font-size:1.2rem;">×</button>
+                            style="background:var(--danger); color:white; border:none; border-radius:50%; width:30px; height:30px; cursor:pointer; font-size:1.2rem;">×</button>
                 </div>
                 <form id="editBuildingForm" enctype="multipart/form-data">
                     <input type="text" name="name" value="${esc(building.name || '')}" placeholder="Building Name" class="form-control" required style="margin-bottom:0.5rem;">
@@ -3135,16 +3135,16 @@ async function editBuilding(buildingId) {
                     <input type="number" name="number_of_units" value="${esc(building.number_of_units || '')}" placeholder="Number of Units" class="form-control" required style="margin-bottom:0.5rem;">
                     <input type="text" name="category" value="${esc(building.category || '')}" placeholder="Category" class="form-control" required style="margin-bottom:0.5rem;">
                     
-                    <div style="border:1px dashed #ccc; padding:1rem; border-radius:8px; margin-bottom:0.5rem;">
+                    <div style="border:1px dashed var(--border-strong); padding:1rem; border-radius:8px; margin-bottom:0.5rem;">
                         <label style="display:block; margin-bottom:0.5rem; font-weight:500;">Add Photos (Optional - Max 4)</label>
                         <input type="file" name="photos" accept="image/*" multiple class="form-control" style="padding:0.5rem;">
-                        <small style="color:#666;">Leave empty to keep existing photos. Max 4 photos.</small>
+                        <small style="color:var(--muted);">Leave empty to keep existing photos. Max 4 photos.</small>
                         ${building.photos && building.photos.length > 0 ? `
                             <div style="margin-top:0.5rem;">
-                                <p style="font-size:0.8rem; color:#666;">Current photos: ${esc(building.photos.length)}</p>
+                                <p style="font-size:0.8rem; color:var(--muted);">Current photos: ${esc(building.photos.length)}</p>
                                 <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
                                     ${building.photos.slice(0, 4).map(photo => `
-                                        <img loading="lazy" decoding="async" src="${esc(photo)}" style="width:60px; height:60px; object-fit:cover; border-radius:4px; border:1px solid #eee;">
+                                        <img loading="lazy" decoding="async" src="${esc(photo)}" style="width:60px; height:60px; object-fit:cover; border-radius:4px; border:1px solid var(--border);">
                                     `).join('')}
                                 </div>
                             </div>
@@ -3187,7 +3187,7 @@ async function editBuilding(buildingId) {
                 if (submitButton) {
                     showButtonSpinner(submitButton);
                 }
-                resultDiv.innerHTML = '<div style="color:#8B5CF6;">⏳ Updating building...</div>';
+                resultDiv.innerHTML = '<div style="color:var(--accent);">⏳ Updating building...</div>';
                 
                 try {
                     const response = await fetch(`/api/admin/update_building/${buildingId}`, {
@@ -3270,9 +3270,9 @@ async function editProperty(propertyId) {
             
             editForm.innerHTML = `
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
-                    <h3 style="margin:0; color:#8B5CF6;">✏️ Edit Property</h3>
+                    <h3 style="margin:0; color:var(--accent);">Edit Property</h3>
                     <button onclick="document.getElementById('propertyEditForm').remove(); document.getElementById('editOverlay')?.remove();" 
-                            style="background:#EF4444; color:white; border:none; border-radius:50%; width:30px; height:30px; cursor:pointer; font-size:1.2rem;">×</button>
+                            style="background:var(--danger); color:white; border:none; border-radius:50%; width:30px; height:30px; cursor:pointer; font-size:1.2rem;">×</button>
                 </div>
                 <form id="editPropertyForm" enctype="multipart/form-data">
                     <input type="text" name="name" value="${esc(prop.name || '')}" placeholder="Property Name" class="form-control" required style="margin-bottom:0.5rem;">
@@ -3286,16 +3286,16 @@ async function editProperty(propertyId) {
                         <option value="public" ${esc(prop.visibility === 'public' ? 'selected' : '')}>Public</option>
                     </select>
                     
-                    <div style="border:1px dashed #ccc; padding:1rem; border-radius:8px; margin-bottom:0.5rem;">
+                    <div style="border:1px dashed var(--border-strong); padding:1rem; border-radius:8px; margin-bottom:0.5rem;">
                         <label style="display:block; margin-bottom:0.5rem; font-weight:500;">Add Photos (Optional - Max 4)</label>
                         <input type="file" name="photos" accept="image/*" multiple class="form-control" style="padding:0.5rem;">
-                        <small style="color:#666;">Leave empty to keep existing photos. Max 4 photos.</small>
+                        <small style="color:var(--muted);">Leave empty to keep existing photos. Max 4 photos.</small>
                         ${prop.photos && prop.photos.length > 0 ? `
                             <div style="margin-top:0.5rem;">
-                                <p style="font-size:0.8rem; color:#666;">Current photos: ${esc(prop.photos.length)}</p>
+                                <p style="font-size:0.8rem; color:var(--muted);">Current photos: ${esc(prop.photos.length)}</p>
                                 <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
                                     ${prop.photos.slice(0, 4).map(photo => `
-                                        <img loading="lazy" decoding="async" src="${esc(photo)}" style="width:60px; height:60px; object-fit:cover; border-radius:4px; border:1px solid #eee;">
+                                        <img loading="lazy" decoding="async" src="${esc(photo)}" style="width:60px; height:60px; object-fit:cover; border-radius:4px; border:1px solid var(--border);">
                                     `).join('')}
                                 </div>
                             </div>
@@ -3338,7 +3338,7 @@ async function editProperty(propertyId) {
                 if (submitButton) {
                     showButtonSpinner(submitButton);
                 }
-                resultDiv.innerHTML = '<div style="color:#8B5CF6;">⏳ Updating property...</div>';
+                resultDiv.innerHTML = '<div style="color:var(--accent);">⏳ Updating property...</div>';
                 
                 try {
                     const response = await fetch(`/api/admin/update_property/${propertyId}`, {

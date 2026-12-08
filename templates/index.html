@@ -3,83 +3,140 @@
 {% block title %}Xtopus - Home{% endblock %}
 
 {% block content %}
-<div class="container">
-    <h1 style="text-align:center; margin-bottom:1rem;">🏠 Welcome to Xtopus</h1>
-    <p style="text-align:center; color:#8B5CF6; font-size:1.2rem;">Managing properties can be refreshing and relaxing again.</p>
-    
-    <h2 style="margin-top:2rem;">Available Properties</h2>
-    
-    {% if properties %}
-    <div class="property-grid">
-        {% for property in properties %}
-        <div class="property-card" onclick="showPropertyDetails('{{ property._id or property.id }}')" style="cursor:pointer;">
-            <!-- Property Image -->
-            {% if property.photos and property.photos|length > 0 %}
-            <div style="width:100%; height:200px; overflow:hidden; background:#f0f0f0;">
-                <img loading="lazy" decoding="async" src="{{ property.photos[0] }}" 
-                     alt="{{ property.name }}" 
-                     style="width:100%; height:100%; object-fit:cover;"
-                     onerror="this.style.display='none'; this.parentElement.innerHTML='<div style=\'display:flex; align-items:center; justify-content:center; height:100%; color:#999; font-size:2rem;\'>🏠</div>';">
-            </div>
+<section class="hero" aria-labelledby="heroTitle">
+    <div class="hero-copy">
+        <p class="eyebrow">Property management for Nigerian landlords</p>
+        <h1 id="heroTitle">Rent, tenants and repairs, in one calm place.</h1>
+        <p class="lead">List your buildings, collect rent through Paystack, sign tenancy agreements online and handle complaints before they escalate.</p>
+        <div class="hero-actions">
+            {% if session_token %}
+            <a href="/dashboard" class="btn btn-primary">Go to your dashboard</a>
             {% else %}
-            <div style="width:100%; height:200px; background:#f0f0f0; display:flex; align-items:center; justify-content:center; color:#999; font-size:3rem;">
-                🏠
-            </div>
+            <a href="/signup" class="btn btn-primary">Start free</a>
             {% endif %}
-            
+            <a href="#homes" class="btn btn-secondary">Browse homes</a>
+        </div>
+        <p class="muted small">Free for 1 building · Paid plans from ₦15,000/month</p>
+    </div>
+    <div class="hero-visual" aria-hidden="true">
+        <div class="hero-panel">
+            {% set hero_photo = (properties | selectattr("photos") | map(attribute="photos") | first | default([])) %}
+            {% if hero_photo %}<img src="{{ hero_photo[0] }}" alt="" fetchpriority="high">{% else %}<i class="fas fa-city" style="font-size:72px; color:var(--accent); opacity:0.35;"></i>{% endif %}
+        </div>
+        <div class="hero-float">
+            <div class="row" style="justify-content:space-between; gap:0.5rem;"><span class="muted small">Rent received</span><span class="badge badge-success">Paid</span></div>
+            <div class="rent-amount" style="font-size:26px;">via Paystack</div>
+            <div class="muted small">Card, transfer or USSD, verified automatically</div>
+        </div>
+    </div>
+</section>
+
+<section id="homes" class="section" aria-labelledby="homesTitle" style="padding-top:1rem;">
+    <form class="search-bar" id="homeSearch" role="search" onsubmit="event.preventDefault(); filterHomes();">
+        <label>State
+            <select id="searchState" onchange="filterHomes()">
+                <option value="">All states</option>
+                {% for st in properties | map(attribute="building_state") | select | unique | sort %}
+                <option value="{{ st }}">{{ st }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        <label>Max rent (₦)
+            <input id="searchMax" type="number" min="0" step="50000" placeholder="e.g. 1500000" oninput="filterHomes()">
+        </label>
+        <label>Keyword
+            <input id="searchText" type="search" placeholder="Area, building or type" oninput="filterHomes()">
+        </label>
+        <button type="submit" class="btn btn-dark"><i class="fas fa-search" aria-hidden="true"></i> Search</button>
+    </form>
+
+    <div class="section-head" style="margin-top:2.5rem;">
+        <h2 id="homesTitle">Available homes</h2>
+        <span class="muted small" id="homesCount" aria-live="polite">{{ properties|length }} listed</span>
+    </div>
+
+    {% if properties %}
+    <div class="property-grid" id="homesGrid">
+        {% for property in properties %}
+        <article class="property-card"
+                 data-state="{{ property.building_state or '' }}"
+                 data-price="{{ property.price or 0 }}"
+                 data-text="{{ (property.name ~ ' ' ~ (property.building_name or '') ~ ' ' ~ (property.building_address or '') ~ ' ' ~ (property.description or '')) | lower }}">
+            {% if property.photos and property.photos|length > 0 %}
+            <img loading="lazy" decoding="async" class="property-image" src="{{ property.photos[0] }}" alt="{{ property.name }}"
+                 onerror="this.replaceWith(Object.assign(document.createElement('div'), {className: 'property-image-empty', textContent: 'No photo'}))">
+            {% else %}
+            <div class="property-image-empty"><i class="fas fa-image" aria-hidden="true"></i><span class="visually-hidden">No photo</span></div>
+            {% endif %}
             <div class="property-content">
-                <h3 class="property-title">{{ property.name }}</h3>
-                <p class="property-description">{{ property.description[:120] }}{% if property.description|length > 120 %}...{% endif %}</p>
-                
-                <div style="margin-top:0.5rem; font-size:0.9rem; color:#666;">
-                    <span>📍 {{ property.building_name }}</span>
+                <div class="row" style="justify-content:space-between; align-items:flex-start; gap:0.5rem;">
+                    <h3 class="property-title">{{ property.name }}</h3>
+                    <span class="badge badge-success">Available</span>
                 </div>
-                
+                <p class="property-location">{{ property.building_name }}{% if property.building_state %} · {{ property.building_state }}{% endif %}</p>
+                {% if property.description %}<p class="property-description">{{ property.description }}</p>{% endif %}
                 <div class="property-meta">
-                    <span class="property-price">₦{{ "{:,.2f}".format(property.price) }}</span>
-                    <span style="color:#10B981; font-weight:500;">Available</span>
-                </div>
-                
-                <!-- Thumbnail gallery for additional photos -->
-                {% if property.photos and property.photos|length > 1 %}
-                <div style="display:flex; gap:0.5rem; margin-top:0.5rem; overflow-x:auto;">
-                    {% for photo in property.photos[1:4] %}
-                    <img loading="lazy" decoding="async" src="{{ photo }}" 
-                         alt="Property photo" 
-                         style="width:50px; height:50px; object-fit:cover; border-radius:4px; border:1px solid #eee; cursor:pointer;"
-                         onclick="event.stopPropagation(); window.open('{{ photo }}', '_blank')">
-                    {% endfor %}
-                    {% if property.photos|length > 4 %}
-                    <span style="display:flex; align-items:center; color:#999; font-size:0.8rem; padding:0 0.5rem;">
-                        +{{ property.photos|length - 4 }} more
-                    </span>
-                    {% endif %}
-                </div>
-                {% endif %}
-                
-                <div style="margin-top:0.5rem; font-size:0.8rem; color:#8B5CF6; text-align:right;">
-                    👆 Click for details &amp; chat
+                    <span class="property-price">₦{{ "{:,.0f}".format(property.price or 0) }}<span class="muted small" style="font-family:var(--font); font-weight:400;"> rent</span></span>
+                    <button type="button" class="btn btn-ghost btn-sm" onclick="showPropertyDetails('{{ property._id or property.id }}')">Details &amp; chat</button>
                 </div>
             </div>
-        </div>
+        </article>
         {% endfor %}
     </div>
+    <div class="empty-state" id="homesNoMatch" hidden>No homes match your search. Try another state or a higher budget.</div>
     {% else %}
-    <div style="text-align:center; padding:3rem; background:white; border-radius:8px; box-shadow:0 2px 8px rgba(0,0,0,0.1);">
-        <p style="font-size:1.2rem; color:#666;">No properties available at the moment.</p>
-        <p style="color:#999;">Check back later for new listings.</p>
+    <div class="empty-state">
+        <p><strong>No homes listed right now.</strong></p>
+        <p>New listings appear here as soon as landlords publish them.</p>
     </div>
     {% endif %}
-</div>
+</section>
+
+<section id="landlords" class="section" aria-labelledby="featuresTitle">
+    <div class="section-head" style="flex-direction:column; align-items:flex-start;">
+        <h2 id="featuresTitle">Everything a landlord juggles, handled</h2>
+        <p class="muted" style="max-width:620px;">Your agents and sub-admins work inside your account, and every tenant gets their own login.</p>
+    </div>
+    <div class="feature-grid">
+        <div class="feature"><span class="feature-icon" aria-hidden="true"><i class="fas fa-credit-card"></i></span><h3>Rent through Paystack</h3><p>Tenants pay by card, transfer or USSD. Payments are verified automatically and land in your reports.</p></div>
+        <div class="feature"><span class="feature-icon" aria-hidden="true"><i class="fas fa-file-signature"></i></span><h3>Agreements signed online</h3><p>Send the tenancy agreement, get it signed, and the tenancy activates once rent is confirmed.</p></div>
+        <div class="feature"><span class="feature-icon" aria-hidden="true"><i class="fas fa-screwdriver-wrench"></i></span><h3>Complaints that can't be ignored</h3><p>Tenants report issues to the right person. Anything left unattended for 3 days escalates to you.</p></div>
+        <div class="feature"><span class="feature-icon" aria-hidden="true"><i class="fas fa-chart-column"></i></span><h3>Reports and P&amp;L</h3><p>Rent due, overdue and paid, repair costs, and profit and loss, exported to CSV in one click.</p></div>
+    </div>
+</section>
+
+<section id="pricing" class="section" aria-labelledby="pricingTitle" style="padding-bottom:2rem;">
+    <div class="section-head" style="justify-content:center;"><h2 id="pricingTitle">Simple pricing</h2></div>
+    <div class="pricing-grid">
+        <div class="price-card">
+            <h3>Free</h3>
+            <div class="price">₦0</div>
+            <ul><li>1 building</li><li>1 property</li><li>1 tenant</li></ul>
+            <a href="/signup" class="btn btn-secondary">Start free</a>
+        </div>
+        <div class="price-card featured">
+            <h3>Monthly</h3>
+            <div class="price">₦15,000<small> /month</small></div>
+            <ul><li>Unlimited buildings and properties</li><li>Unlimited tenants</li><li>Priority support</li></ul>
+            <a href="/signup" class="btn btn-primary">Choose monthly</a>
+        </div>
+        <div class="price-card">
+            <div class="row" style="justify-content:space-between;"><h3>Annual</h3><span class="badge badge-success">2 months free</span></div>
+            <div class="price">₦162,000<small> /year</small></div>
+            <ul><li>Everything in Monthly</li><li>Save ₦18,000 a year</li></ul>
+            <a href="/signup" class="btn btn-secondary">Choose annual</a>
+        </div>
+    </div>
+</section>
 
 <!-- Property Detail Modal -->
 <div id="propertyModal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.5); z-index:9999; justify-content:center; align-items:center; backdrop-filter:blur(4px);">
     <div style="background:white; border-radius:12px; max-width:600px; width:95%; max-height:90vh; overflow-y:auto; padding:2rem; position:relative; animation:scaleIn 0.3s ease;">
-        <button onclick="closePropertyModal()" style="position:absolute; top:1rem; right:1rem; background:#EF4444; color:white; border:none; border-radius:50%; width:35px; height:35px; cursor:pointer; font-size:1.2rem;">×</button>
+        <button onclick="closePropertyModal()" style="position:absolute; top:1rem; right:1rem; background:var(--danger); color:white; border:none; border-radius:50%; width:35px; height:35px; cursor:pointer; font-size:1.2rem;">×</button>
         
         <div id="modalContent">
-            <div style="color:#8B5CF6; text-align:center; padding:2rem;">
-                <div style="display:inline-block; width:40px; height:40px; border:3px solid #f3f3f3; border-top:3px solid #8B5CF6; border-radius:50%; animation:spin 0.8s linear infinite;"></div>
+            <div style="color:var(--accent); text-align:center; padding:2rem;">
+                <div style="display:inline-block; width:40px; height:40px; border:3px solid var(--accent-tint); border-top:3px solid var(--accent); border-radius:50%; animation:spin 0.8s linear infinite;"></div>
                 <p style="margin-top:0.5rem;">Loading property details...</p>
             </div>
         </div>
@@ -87,55 +144,6 @@
 </div>
 
 <style>
-.property-card {
-    background: var(--white);
-    border-radius: 1rem;
-    overflow: hidden;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
-    transition: transform 0.3s ease, box-shadow 0.3s ease;
-    cursor: pointer;
-}
-
-.property-card:hover {
-    transform: translateY(-5px);
-    box-shadow: 0 10px 20px rgba(0,0,0,0.15);
-}
-
-.property-content {
-    padding: 1.5rem;
-}
-
-.property-title {
-    font-size: 1.25rem;
-    font-weight: 600;
-    margin-bottom: 0.5rem;
-    color: var(--black);
-}
-
-.property-description {
-    color: var(--dark-gray);
-    margin-bottom: 0.5rem;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-}
-
-.property-meta {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-top: 1rem;
-    padding-top: 1rem;
-    border-top: 1px solid var(--light-gray);
-}
-
-.property-price {
-    font-weight: 700;
-    color: var(--primary-purple);
-    font-size: 1.1rem;
-}
-
 @keyframes scaleIn {
     from { transform: scale(0.9); opacity: 0; }
     to { transform: scale(1); opacity: 1; }
@@ -158,7 +166,7 @@
     z-index: 99999;
     max-width: 450px;
     animation: slideIn 0.3s ease;
-    font-family: Arial, sans-serif;
+    font-family: inherit;
     display: flex;
     align-items: center;
     justify-content: space-between;

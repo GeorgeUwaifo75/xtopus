@@ -3,95 +3,155 @@
 {% block title %}Admin Dashboard - Xtopus{% endblock %}
 
 {% block content %}
-<h1>Admin Dashboard</h1>
-<p>Welcome, <strong>{{ user.first_name }} {{ user.last_name }}</strong>!</p>
-<p style="color:#8B5CF6;">Managing properties can be refreshing and relaxing again.</p>
+<div class="app-layout" id="top">
+<aside class="app-sidebar" aria-label="Dashboard sections">
+    <a href="#top" class="sidebar-link active" aria-current="page" onclick="setSidebarActive(this)"><i class="fas fa-table-cells-large" aria-hidden="true"></i>Overview</a>
 
-<!-- Dashboard Stats -->
-<style>
-/* Additional spinner styles for admin */
-.loading-placeholder {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    padding: 2rem;
-    color: #8B5CF6;
-}
-.loading-placeholder .spinner-mini {
-    width: 30px;
-    height: 30px;
-    border: 3px solid #f3f3f3;
-    border-top: 3px solid #8B5CF6;
-    border-radius: 50%;
-    animation: spin 0.8s linear infinite;
-    margin-right: 1rem;
-}
+    <div class="sidebar-label">Today</div>
+    <a href="#tenantRequests" class="sidebar-link" onclick="setSidebarActive(this)"><i class="fas fa-user-plus" aria-hidden="true"></i>Tenant requests<span class="sidebar-count" id="navCountRequests" data-zero></span></a>
+    {% if user.user_category in ["Super Administrator", "Administrator"] %}
+    <a href="#pendingPayments" class="sidebar-link" onclick="setSidebarActive(this)"><i class="fas fa-money-check" aria-hidden="true"></i>Payments to verify<span class="sidebar-count" id="navCountPayments" data-zero></span></a>
+    {% endif %}
+    <a href="#complaints" class="sidebar-link" onclick="setSidebarActive(this)"><i class="fas fa-screwdriver-wrench" aria-hidden="true"></i>Complaints<span class="sidebar-count danger" id="navCountComplaints" data-zero></span></a>
 
-/* Add to the admin.html style section */
-#propertyNamePreview {
-    transition: all 0.2s ease;
-    min-height: 40px;
-    line-height: 1.5;
-}
-</style>
-<!-- Dashboard Stats -->
-<div class="dashboard-stats" id="dashboardStats">
-    <div class="stat-card">
-        <div class="stat-number" id="statBuildings">{{ buildings|length|default(0) }}</div>
-        <div class="stat-label">Buildings</div>
+    <div class="sidebar-label">Manage</div>
+    {% if user.user_category in ["Super Administrator", "Administrator"] or (user.user_category == "Sub-Administrator" and permissions.can_create_buildings) %}
+    <button type="button" class="sidebar-link" onclick="openModule('buildingPropertyModule', this)"><i class="fas fa-plus" aria-hidden="true"></i>Add building / property</button>
+    <button type="button" class="sidebar-link" onclick="openModule('manageBuildingsModule', this)"><i class="fas fa-building" aria-hidden="true"></i>Buildings</button>
+    {% endif %}
+    {% if user.user_category in ["Super Administrator", "Administrator"] or (user.user_category == "Sub-Administrator" and permissions.can_create_properties) %}
+    <button type="button" class="sidebar-link" onclick="openModule('managePropertiesModule', this)"><i class="fas fa-door-open" aria-hidden="true"></i>Properties</button>
+    {% endif %}
+    <a href="#assignTenant" class="sidebar-link" onclick="setSidebarActive(this)"><i class="fas fa-key" aria-hidden="true"></i>Assign a tenant</a>
+    <button type="button" class="sidebar-link" onclick="openModule('agreementsModule', this)"><i class="fas fa-file-signature" aria-hidden="true"></i>Agreements &amp; notices</button>
+    {% if user.user_category in ["Super Administrator", "Administrator"] or (user.user_category == "Sub-Administrator" and permissions.can_manage_tenants) %}
+    <button type="button" class="sidebar-link" onclick="openModule('tenantsReportModule', this)"><i class="fas fa-users" aria-hidden="true"></i>Tenants</button>
+    {% endif %}
+
+    <div class="sidebar-label">People</div>
+    <a href="#manageUsers" class="sidebar-link" onclick="setSidebarActive(this)"><i class="fas fa-address-book" aria-hidden="true"></i>Users</a>
+    {% if user.user_category in ["Super Administrator", "Administrator"] %}
+    <button type="button" class="sidebar-link" onclick="openModule('viewTeamModule', this)"><i class="fas fa-people-group" aria-hidden="true"></i>My team</button>
+    <button type="button" class="sidebar-link" onclick="openModule('userRolesModule', this)"><i class="fas fa-user-shield" aria-hidden="true"></i>Create staff accounts</button>
+    {% endif %}
+    {% if user.user_category == "Super Administrator" %}
+    <button type="button" class="sidebar-link" onclick="openModule('manageAllUsersModule', this)"><i class="fas fa-user-gear" aria-hidden="true"></i>All users</button>
+    {% endif %}
+
+    <div class="sidebar-label">Reports</div>
+    <button type="button" class="sidebar-link" onclick="showReport('rents_due')"><i class="fas fa-calendar-day" aria-hidden="true"></i>Rent due</button>
+    <button type="button" class="sidebar-link" onclick="showReport('pl')"><i class="fas fa-chart-line" aria-hidden="true"></i>Profit &amp; loss</button>
+</aside>
+
+<div class="app-main">
+<div class="page-header">
+    <div>
+        <h1>Welcome back{% if user.first_name %}, {{ user.first_name }}{% endif %}</h1>
+        <p id="attentionSummary">Here is what needs your attention today.</p>
     </div>
-    <div class="stat-card">
-        <div class="stat-number" id="statProperties">{{ properties|length|default(0) }}</div>
-        <div class="stat-label">Properties</div>
-    </div>
-    <div class="stat-card">
-        <div class="stat-number" id="statTenants">{{ tenants|length|default(0) }}</div>
-        <div class="stat-label">Active Tenants</div>
-    </div>
-    <div class="stat-card">
-        <div class="stat-number" id="statPendingTenants">0</div>
-        <div class="stat-label">Pending Tenants</div>
-    </div>
-    <div class="stat-card">
-        <div class="stat-number" id="statPendingPayments">0</div>
-        <div class="stat-label">Pending Payments</div>
-    </div>
-    <div class="stat-card">
-        <div class="stat-number" id="statPendingAgreements">0</div>
-        <div class="stat-label">Awaiting Signature</div>
-    </div>
-    <div class="stat-card">
-        <div class="stat-number" id="statNewMessages">0</div>
-        <div class="stat-label">New Messages</div>
-    </div>
+    {% if user.user_category in ["Super Administrator", "Administrator"] %}
+    <button type="button" class="btn btn-primary" onclick="openModule('buildingPropertyModule')"><i class="fas fa-plus" aria-hidden="true"></i>Add property</button>
+    {% endif %}
 </div>
 
+{% set prop_count = properties|length %}
+{% set tenant_count = tenants|length %}
+<div class="kpi-grid" id="dashboardStats">
+    <div class="kpi">
+        <span class="kpi-label">Properties</span>
+        <span class="kpi-value" id="statProperties">{{ prop_count }}</span>
+        <span class="kpi-note">in <span id="statBuildings">{{ buildings|length }}</span> building{{ '' if buildings|length == 1 else 's' }}</span>
+    </div>
+    <div class="kpi">
+        <span class="kpi-label">Active tenants</span>
+        <span class="kpi-value" id="statTenants">{{ tenant_count }}</span>
+        {% set occ = ((tenant_count * 100 / prop_count) if prop_count else 0) | round | int %}
+        <span class="meter" role="img" aria-label="Occupancy {{ occ if occ <= 100 else 100 }}%"><span style="width: {{ occ if occ <= 100 else 100 }}%"></span></span>
+    </div>
+    <div class="kpi">
+        <span class="kpi-label">Payments to verify</span>
+        <span class="kpi-value" id="statPendingPayments">0</span>
+        <span class="kpi-note">offline and Paystack</span>
+    </div>
+    <div class="kpi">
+        <span class="kpi-label">Awaiting signature</span>
+        <span class="kpi-value" id="statPendingAgreements">0</span>
+        <span class="kpi-note">tenancy agreements</span>
+    </div>
+    <span hidden id="statPendingTenants">0</span>
+    <span hidden id="statNewMessages">0</span>
+</div>
 
-
-
+<section class="card flush section-card" aria-labelledby="attentionTitle">
+    <div class="card-header"><h2 id="attentionTitle">Needs your attention</h2></div>
+    <ul class="attention-list" id="attentionList">
+        <li class="attention-empty"><span class="spinner-mini" aria-hidden="true"></span>Checking&hellip;</li>
+    </ul>
+</section>
 
 <!-- Add this script after the stats -->
 <script>
-// Load dashboard stats
-async function loadDashboardStats() {
-    try {
-        const response = await fetch('/api/admin/get_admin_dashboard_stats');
-        const data = await response.json();
-        if (data.success && data.stats) {
-            document.getElementById('statPendingTenants').textContent = data.stats.pending_tenants || 0;
-            document.getElementById('statPendingPayments').textContent = data.stats.pending_payments || 0;
-            document.getElementById('statPendingAgreements').textContent = data.stats.pending_agreements || 0;
-            document.getElementById('statNewMessages').textContent = data.stats.new_messages || 0;
-        }
-    } catch (error) {
-        console.error('Error loading dashboard stats:', error);
-    }
+// Key numbers + "Needs your attention" queue
+function setSidebarActive(el) {
+    document.querySelectorAll('.app-sidebar .sidebar-link').forEach(l => { l.classList.remove('active'); l.removeAttribute('aria-current'); });
+    if (el) { el.classList.add('active'); el.setAttribute('aria-current', 'page'); }
 }
+function openModule(id, el) {
+    const panel = document.getElementById(id);
+    if (panel && panel.style.display !== 'block') toggleModule(id);
+    else if (panel) panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setSidebarActive(el || null);
+}
+function setNavCount(id, n) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.textContent = n > 0 ? n : '';
+    if (n > 0) el.removeAttribute('data-zero'); else el.setAttribute('data-zero', '');
+}
+function attentionItem(icon, tone, title, meta, actionLabel, action) {
+    return `<li class="attention-item">
+        <span class="attention-icon ${tone}" aria-hidden="true"><i class="fas ${icon}"></i></span>
+        <div class="attention-body"><div class="attention-title">${esc(title)}</div><div class="attention-meta">${esc(meta)}</div></div>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="${action}">${esc(actionLabel)}</button>
+    </li>`;
+}
+async function loadDashboardStats() {
+    let stats = {}, complaints = {};
+    try {
+        const [s, c] = await Promise.all([
+            fetch('/api/admin/get_admin_dashboard_stats').then(r => r.json()).catch(() => ({})),
+            fetch('/api/complaints/stats').then(r => r.json()).catch(() => ({}))
+        ]);
+        stats = (s && s.success && s.stats) || {};
+        complaints = (c && c.success && c.stats) || {};
+    } catch (e) { console.error('Error loading dashboard stats:', e); }
 
-// Call on page load
-document.addEventListener('DOMContentLoaded', function() {
-    loadDashboardStats();
-});
+    const n = k => Number(stats[k] || 0);
+    document.getElementById('statPendingTenants').textContent = n('pending_tenants');
+    document.getElementById('statPendingPayments').textContent = n('pending_payments');
+    document.getElementById('statPendingAgreements').textContent = n('pending_agreements');
+    document.getElementById('statNewMessages').textContent = n('new_messages');
+    const escalated = Number(complaints.escalated || 0), unattended = Number(complaints.unattended || 0);
+    setNavCount('navCountRequests', n('pending_tenants'));
+    setNavCount('navCountPayments', n('pending_payments'));
+    setNavCount('navCountComplaints', escalated + unattended);
+
+    const items = [];
+    const plural = (x, one, many) => `${x} ${x === 1 ? one : many}`;
+    if (n('pending_tenants')) items.push(attentionItem('fa-user-plus', '', plural(n('pending_tenants'), 'tenant request to review', 'tenant requests to review'), 'Approve with rental dates, or decline', 'Review', "location.hash='tenantRequests'"));
+    if (n('pending_payments')) items.push(attentionItem('fa-money-check', 'success', plural(n('pending_payments'), 'payment to verify', 'payments to verify'), 'Check the reference, then activate the tenancy', 'Verify', "location.hash='pendingPayments'"));
+    if (escalated) items.push(attentionItem('fa-triangle-exclamation', 'danger', plural(escalated, 'complaint escalated to you', 'complaints escalated to you'), 'Unattended for 3 days or more', 'Open', "location.hash='complaints'"));
+    if (unattended) items.push(attentionItem('fa-screwdriver-wrench', 'warning', plural(unattended, 'complaint not yet attended', 'complaints not yet attended'), 'They escalate after 3 days', 'Open', "location.hash='complaints'"));
+    if (n('pending_agreements')) items.push(attentionItem('fa-file-signature', '', plural(n('pending_agreements'), 'agreement awaiting signature', 'agreements awaiting signature'), 'Tenancies activate once signed and paid', 'View', "openModule('agreementsModule')"));
+    if (n('new_messages')) items.push(attentionItem('fa-comment', '', plural(n('new_messages'), 'unread message', 'unread messages'), 'From prospects and tenants', 'Read', "toggleNotificationDropdown(event)"));
+
+    const list = document.getElementById('attentionList');
+    list.innerHTML = items.length ? items.join('') :
+        '<li class="attention-empty"><i class="fas fa-circle-check" style="color:var(--success)" aria-hidden="true"></i>You are all caught up.</li>';
+    const summary = document.getElementById('attentionSummary');
+    if (summary) summary.textContent = items.length ? `${plural(items.length, 'thing needs', 'things need')} your attention today.` : 'Everything is up to date.';
+}
+document.addEventListener('DOMContentLoaded', loadDashboardStats);
 </script>
 
 <!-- ============================================ -->
@@ -105,241 +165,83 @@ document.addEventListener('DOMContentLoaded', function() {
 <!-- Admin Notifications -->
 {% if user.user_category in ["Super Administrator", "Administrator"] %}
 <div id="adminNotifications" style="margin:1rem 0;">
-    <div style="color:#8B5CF6;">⏳ Loading notifications...</div>
+    <div style="color:var(--accent);">⏳ Loading notifications...</div>
 </div>
 {% endif %}
 
 <!-- Admin Management Modules -->
 {% if user.user_category in ["Super Administrator", "Administrator"] %}
-<div style="background:white; padding:2rem; border-radius:8px; box-shadow:0 2px 8px rgba(0,0,0,0.1); margin:2rem 0;">
-    <h2>🔧 Admin Management Modules</h2>
-    <p>Click a module below to access its functionality</p>
-    
-<!-- Module Buttons - Flexible grid for single row -->
-<div style="display:grid; grid-template-columns: repeat(8, 1fr); gap:0.5rem; margin-top:1.5rem; max-width:100%;" id="adminModulesGrid">
-    
-    <!-- Create User Roles Button -->
-    {% if user.user_category in ["Super Administrator", "Administrator"] %}
-    <div style="text-align:center; height:100%;" class="module-btn-wrapper">
-        <button onclick="toggleModule('userRolesModule')" 
-                style="width:100%; height:105px; padding:0.5rem 0.25rem; background:linear-gradient(135deg, #8B5CF6, #6D28D9); color:white; border:none; border-radius:10px; cursor:pointer; font-size:0.8rem; font-weight:700; transition:transform 0.2s, box-shadow 0.2s; box-shadow:0 3px 8px rgba(139,92,246,0.35); display:flex; flex-direction:column; align-items:center; justify-content:center;"
-                onmouseover="this.style.transform='translateY(-2px)'; this.style.boxShadow='0 6px 15px rgba(139,92,246,0.5)';"
-                onmouseout="this.style.transform='translateY(0)'; this.style.boxShadow='0 3px 8px rgba(139,92,246,0.35)';">
-            <div style="font-size:1.8rem; margin-bottom:0.2rem; line-height:1.2;">👑</div>
-            <div style="font-size:0.7rem; line-height:1.2; text-align:center; font-weight:700; text-shadow:0 1px 2px rgba(0,0,0,0.15);">Create User Roles</div>
-            <div style="font-size:0.6rem; font-weight:500; opacity:0.9; margin-top:0.15rem; text-shadow:0 1px 2px rgba(0,0,0,0.1);">Admin &amp; Sub-Admin</div>
-        </button>
-    </div>
-    {% endif %}
-    
-    <!-- Create Building & Property Button -->
-    {% if user.user_category in ["Super Administrator", "Administrator"] or (user.user_category == "Sub-Administrator" and permissions.can_create_buildings) %}
-    <div style="text-align:center; height:100%;" class="module-btn-wrapper">
-        <button onclick="toggleModule('buildingPropertyModule')" 
-                style="width:100%; height:105px; padding:0.5rem 0.25rem; background:linear-gradient(135deg, #F59E0B, #D97706); color:white; border:none; border-radius:10px; cursor:pointer; font-size:0.8rem; font-weight:700; transition:transform 0.2s, box-shadow 0.2s; box-shadow:0 3px 8px rgba(245,158,11,0.35); display:flex; flex-direction:column; align-items:center; justify-content:center;"
-                onmouseover="this.style.transform='translateY(-2px)'; this.style.boxShadow='0 6px 15px rgba(245,158,11,0.5)';"
-                onmouseout="this.style.transform='translateY(0)'; this.style.boxShadow='0 3px 8px rgba(245,158,11,0.35)';">
-            <div style="font-size:1.8rem; margin-bottom:0.2rem; line-height:1.2;">🏢</div>
-            <div style="font-size:0.7rem; line-height:1.2; text-align:center; font-weight:700; text-shadow:0 1px 2px rgba(0,0,0,0.15);">Create Building &amp; Property</div>
-            <div style="font-size:0.6rem; font-weight:500; opacity:0.9; margin-top:0.15rem; text-shadow:0 1px 2px rgba(0,0,0,0.1);">Buildings &amp; Properties</div>
-        </button>
-    </div>
-    {% endif %}
-    
-    <!-- Agreements & Documents Button -->
-    <div style="text-align:center; height:100%;" class="module-btn-wrapper">
-        <button onclick="toggleModule('agreementsModule')" 
-                style="width:100%; height:105px; padding:0.5rem 0.25rem; background:linear-gradient(135deg, #10B981, #059669); color:white; border:none; border-radius:10px; cursor:pointer; font-size:0.8rem; font-weight:700; transition:transform 0.2s, box-shadow 0.2s; box-shadow:0 3px 8px rgba(16,185,129,0.35); display:flex; flex-direction:column; align-items:center; justify-content:center;"
-                onmouseover="this.style.transform='translateY(-2px)'; this.style.boxShadow='0 6px 15px rgba(16,185,129,0.5)';"
-                onmouseout="this.style.transform='translateY(0)'; this.style.boxShadow='0 3px 8px rgba(16,185,129,0.35)';">
-            <div style="font-size:1.8rem; margin-bottom:0.2rem; line-height:1.2;">📄</div>
-            <div style="font-size:0.7rem; line-height:1.2; text-align:center; font-weight:700; text-shadow:0 1px 2px rgba(0,0,0,0.15);">Agreements &amp; Documents</div>
-            <div style="font-size:0.6rem; font-weight:500; opacity:0.9; margin-top:0.15rem; text-shadow:0 1px 2px rgba(0,0,0,0.1);">Contracts &amp; Notices</div>
-        </button>
-    </div>
-    
-    <!-- View My Team Button -->
-    {% if user.user_category in ["Super Administrator", "Administrator"] %}
-    <div style="text-align:center; height:100%;" class="module-btn-wrapper">
-        <button onclick="toggleModule('viewTeamModule')" 
-                style="width:100%; height:105px; padding:0.5rem 0.25rem; background:linear-gradient(135deg, #EC4899, #DB2777); color:white; border:none; border-radius:10px; cursor:pointer; font-size:0.8rem; font-weight:700; transition:transform 0.2s, box-shadow 0.2s; box-shadow:0 3px 8px rgba(236,72,153,0.35); display:flex; flex-direction:column; align-items:center; justify-content:center;"
-                onmouseover="this.style.transform='translateY(-2px)'; this.style.boxShadow='0 6px 15px rgba(236,72,153,0.5)';"
-                onmouseout="this.style.transform='translateY(0)'; this.style.boxShadow='0 3px 8px rgba(236,72,153,0.35)';">
-            <div style="font-size:1.8rem; margin-bottom:0.2rem; line-height:1.2;">👥</div>
-            <div style="font-size:0.7rem; line-height:1.2; text-align:center; font-weight:700; text-shadow:0 1px 2px rgba(0,0,0,0.15);">My Team</div>
-            <div style="font-size:0.6rem; font-weight:500; opacity:0.9; margin-top:0.15rem; text-shadow:0 1px 2px rgba(0,0,0,0.1);">Sub-Admins &amp; Agents</div>
-        </button>
-    </div>
-    {% endif %}
-    
-    <!-- View Tenants Report Button -->
-    {% if user.user_category in ["Super Administrator", "Administrator"] or (user.user_category == "Sub-Administrator" and permissions.can_manage_tenants) %}
-    <div style="text-align:center; height:100%;" class="module-btn-wrapper">
-        <button onclick="toggleModule('tenantsReportModule')" 
-                style="width:100%; height:105px; padding:0.5rem 0.25rem; background:linear-gradient(135deg, #06B6D4, #0891B2); color:white; border:none; border-radius:10px; cursor:pointer; font-size:0.8rem; font-weight:700; transition:transform 0.2s, box-shadow 0.2s; box-shadow:0 3px 8px rgba(6,182,212,0.35); display:flex; flex-direction:column; align-items:center; justify-content:center;"
-                onmouseover="this.style.transform='translateY(-2px)'; this.style.boxShadow='0 6px 15px rgba(6,182,212,0.5)';"
-                onmouseout="this.style.transform='translateY(0)'; this.style.boxShadow='0 3px 8px rgba(6,182,212,0.35)';">
-            <div style="font-size:1.8rem; margin-bottom:0.2rem; line-height:1.2;">📊</div>
-            <div style="font-size:0.7rem; line-height:1.2; text-align:center; font-weight:700; text-shadow:0 1px 2px rgba(0,0,0,0.15);">Tenants Report</div>
-            <div style="font-size:0.6rem; font-weight:500; opacity:0.9; margin-top:0.15rem; text-shadow:0 1px 2px rgba(0,0,0,0.1);">View all rentals</div>
-        </button>
-    </div>
-    {% endif %}
-    
-    <!-- Manage Buildings Button -->
-    {% if user.user_category in ["Super Administrator", "Administrator"] or (user.user_category == "Sub-Administrator" and permissions.can_create_buildings) %}
-    <div style="text-align:center; height:100%;" class="module-btn-wrapper">
-        <button onclick="toggleModule('manageBuildingsModule')" 
-                style="width:100%; height:105px; padding:0.5rem 0.25rem; background:linear-gradient(135deg, #F59E0B, #D97706); color:white; border:none; border-radius:10px; cursor:pointer; font-size:0.8rem; font-weight:700; transition:transform 0.2s, box-shadow 0.2s; box-shadow:0 3px 8px rgba(245,158,11,0.35); display:flex; flex-direction:column; align-items:center; justify-content:center;"
-                onmouseover="this.style.transform='translateY(-2px)'; this.style.boxShadow='0 6px 15px rgba(245,158,11,0.5)';"
-                onmouseout="this.style.transform='translateY(0)'; this.style.boxShadow='0 3px 8px rgba(245,158,11,0.35)';">
-            <div style="font-size:1.8rem; margin-bottom:0.2rem; line-height:1.2;">🏗️</div>
-            <div style="font-size:0.7rem; line-height:1.2; text-align:center; font-weight:700; text-shadow:0 1px 2px rgba(0,0,0,0.15);">Manage Buildings</div>
-            <div style="font-size:0.6rem; font-weight:500; opacity:0.9; margin-top:0.15rem; text-shadow:0 1px 2px rgba(0,0,0,0.1);">View, Edit &amp; Delete</div>
-        </button>
-    </div>
-    {% endif %}
-    
-    <!-- Manage Properties Button -->
-    {% if user.user_category in ["Super Administrator", "Administrator"] or (user.user_category == "Sub-Administrator" and permissions.can_create_properties) %}
-    <div style="text-align:center; height:100%;" class="module-btn-wrapper">
-        <button onclick="toggleModule('managePropertiesModule')" 
-                style="width:100%; height:105px; padding:0.5rem 0.25rem; background:linear-gradient(135deg, #06B6D4, #0891B2); color:white; border:none; border-radius:10px; cursor:pointer; font-size:0.8rem; font-weight:700; transition:transform 0.2s, box-shadow 0.2s; box-shadow:0 3px 8px rgba(6,182,212,0.35); display:flex; flex-direction:column; align-items:center; justify-content:center;"
-                onmouseover="this.style.transform='translateY(-2px)'; this.style.boxShadow='0 6px 15px rgba(6,182,212,0.5)';"
-                onmouseout="this.style.transform='translateY(0)'; this.style.boxShadow='0 3px 8px rgba(6,182,212,0.35)';">
-            <div style="font-size:1.8rem; margin-bottom:0.2rem; line-height:1.2;">🏠</div>
-            <div style="font-size:0.7rem; line-height:1.2; text-align:center; font-weight:700; text-shadow:0 1px 2px rgba(0,0,0,0.15);">Manage Properties</div>
-            <div style="font-size:0.6rem; font-weight:500; opacity:0.9; margin-top:0.15rem; text-shadow:0 1px 2px rgba(0,0,0,0.1);">View, Edit &amp; Delete</div>
-        </button>
-    </div>
-    {% endif %}
-    
-    <!-- Manage All Users Button - Only for Super Administrator -->
-    {% if user.user_category == "Super Administrator" %}
-    <div style="text-align:center; height:100%;" class="module-btn-wrapper">
-        <button onclick="toggleModule('manageAllUsersModule')" 
-                style="width:100%; height:105px; padding:0.5rem 0.25rem; background:linear-gradient(135deg, #EC4899, #DB2777); color:white; border:none; border-radius:10px; cursor:pointer; font-size:0.8rem; font-weight:700; transition:transform 0.2s, box-shadow 0.2s; box-shadow:0 3px 8px rgba(236,72,153,0.35); display:flex; flex-direction:column; align-items:center; justify-content:center;"
-                onmouseover="this.style.transform='translateY(-2px)'; this.style.boxShadow='0 6px 15px rgba(236,72,153,0.5)';"
-                onmouseout="this.style.transform='translateY(0)'; this.style.boxShadow='0 3px 8px rgba(236,72,153,0.35)';">
-            <div style="font-size:1.8rem; margin-bottom:0.2rem; line-height:1.2;">👥</div>
-            <div style="font-size:0.7rem; line-height:1.2; text-align:center; font-weight:700; text-shadow:0 1px 2px rgba(0,0,0,0.15);">Manage All Users</div>
-            <div style="font-size:0.6rem; font-weight:500; opacity:0.9; margin-top:0.15rem; text-shadow:0 1px 2px rgba(0,0,0,0.1);">View, Edit &amp; Delete</div>
-        </button>
-    </div>
-    {% endif %}
-    
-</div>
-
-
+<div id="modulePanels">
 <!-- Add this after the dashboard stats section in admin.html -->
 
 <!-- Complaints Management Section for Admins -->
-<div style="background:white; padding:2rem; border-radius:8px; box-shadow:0 2px 8px rgba(0,0,0,0.1); margin:2rem 0;">
-    <h2>📋 Complaint Management</h2>
+<section class="card section-card" id="complaints">
+    <h2>Complaint Management</h2>
     <p>View and manage complaints assigned to you or your team.</p>
     
     <!-- Complaint Stats Summary -->
     <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(80px, 1fr)); gap:0.5rem; margin:1rem 0;" id="adminComplaintStats">
-        <div style="background:#f8f9fa; padding:0.75rem; border-radius:8px; text-align:center;">
-            <div style="font-size:1.2rem; font-weight:bold; color:#8B5CF6;" id="adminTotalComplaints">0</div>
-            <div style="font-size:0.7rem; color:#666;">Total</div>
+        <div style="background:var(--surface-2); padding:0.75rem; border-radius:8px; text-align:center;">
+            <div style="font-size:1.2rem; font-weight:bold; color:var(--accent);" id="adminTotalComplaints">0</div>
+            <div style="font-size:0.7rem; color:var(--muted);">Total</div>
         </div>
-        <div style="background:#FEF3C7; padding:0.75rem; border-radius:8px; text-align:center;">
-            <div style="font-size:1.2rem; font-weight:bold; color:#F59E0B;" id="adminUnattendedComplaints">0</div>
-            <div style="font-size:0.7rem; color:#666;">Unattended</div>
+        <div style="background:var(--warning-tint); padding:0.75rem; border-radius:8px; text-align:center;">
+            <div style="font-size:1.2rem; font-weight:bold; color:var(--warning);" id="adminUnattendedComplaints">0</div>
+            <div style="font-size:0.7rem; color:var(--muted);">Unattended</div>
         </div>
-        <div style="background:#EDE9FE; padding:0.75rem; border-radius:8px; text-align:center;">
-            <div style="font-size:1.2rem; font-weight:bold; color:#8B5CF6;" id="adminInProgressComplaints">0</div>
-            <div style="font-size:0.7rem; color:#666;">In Progress</div>
+        <div style="background:var(--accent-tint); padding:0.75rem; border-radius:8px; text-align:center;">
+            <div style="font-size:1.2rem; font-weight:bold; color:var(--accent);" id="adminInProgressComplaints">0</div>
+            <div style="font-size:0.7rem; color:var(--muted);">In Progress</div>
         </div>
-        <div style="background:#D1FAE5; padding:0.75rem; border-radius:8px; text-align:center;">
-            <div style="font-size:1.2rem; font-weight:bold; color:#10B981;" id="adminResolvedComplaints">0</div>
-            <div style="font-size:0.7rem; color:#666;">Resolved</div>
+        <div style="background:var(--success-tint); padding:0.75rem; border-radius:8px; text-align:center;">
+            <div style="font-size:1.2rem; font-weight:bold; color:var(--success);" id="adminResolvedComplaints">0</div>
+            <div style="font-size:0.7rem; color:var(--muted);">Resolved</div>
         </div>
-        <div style="background:#FEE2E2; padding:0.75rem; border-radius:8px; text-align:center;">
-            <div style="font-size:1.2rem; font-weight:bold; color:#EF4444;" id="adminEscalatedComplaints">0</div>
-            <div style="font-size:0.7rem; color:#666;">Escalated</div>
+        <div style="background:var(--danger-tint); padding:0.75rem; border-radius:8px; text-align:center;">
+            <div style="font-size:1.2rem; font-weight:bold; color:var(--danger);" id="adminEscalatedComplaints">0</div>
+            <div style="font-size:0.7rem; color:var(--muted);">Escalated</div>
         </div>
     </div>
     
     <!-- Complaint List -->
     <div id="adminComplaintsList">
-        <div style="color:#8B5CF6;">⏳ Loading complaints...</div>
+        <div style="color:var(--accent);">⏳ Loading complaints...</div>
     </div>
-</div>
+</section>
 
 
 
-<script>
-// Dynamically adjust grid columns based on number of visible buttons
-(function() {
-    const grid = document.getElementById('adminModulesGrid');
-    if (!grid) return;
-    
-    // Count visible buttons
-    const wrappers = grid.querySelectorAll('.module-btn-wrapper');
-    const visibleCount = Array.from(wrappers).filter(w => w.style.display !== 'none').length;
-    
-    // Also check for buttons that might be hidden by parent divs (if using show/hide with display:none)
-    // Count by checking if the wrapper has any hidden parent
-    let actualVisibleCount = 0;
-    wrappers.forEach(w => {
-        let isVisible = true;
-        let parent = w.parentElement;
-        while (parent && parent !== document.body) {
-            if (parent.style.display === 'none') {
-                isVisible = false;
-                break;
-            }
-            parent = parent.parentElement;
-        }
-        if (isVisible) {
-            actualVisibleCount++;
-        }
-    });
-    
-    // Use the actual visible count
-    const count = actualVisibleCount > 0 ? actualVisibleCount : visibleCount;
-    
-    // Set grid columns based on count
-    if (count > 0) {
-        // For Super Admin (8 buttons) use 8 columns
-        // For Admin (7 buttons) use 7 columns
-        // For Sub-Admin (variable) use appropriate columns
-        grid.style.gridTemplateColumns = `repeat(${count}, 1fr)`;
-    }
-})();
-</script>
+
 
 
 
    <!-- ======================================== -->
 <!-- MODULE 1: Create User Roles (Tab Format) -->
 <!-- ======================================== -->
-<div id="userRolesModule" style="display:none; margin-top:2rem; border-top:2px solid #f0f0f0; padding-top:1.5rem;">
+<div id="userRolesModule" class="card section-card module-panel" style="display:none;">
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
-        <h3 style="margin:0;">👑 Create User Roles</h3>
-        <button onclick="toggleModule('userRolesModule')" style="background:#EF4444; color:white; border:none; border-radius:50%; width:30px; height:30px; cursor:pointer; font-size:1.2rem;">×</button>
+        <h3 style="margin:0;">Create User Roles</h3>
+        <button onclick="toggleModule('userRolesModule')" style="background:var(--danger); color:white; border:none; border-radius:50%; width:30px; height:30px; cursor:pointer; font-size:1.2rem;">×</button>
     </div>
     <p>Create Sub-Administrator or Agent accounts with specific permissions.</p>
     
     <!-- Tab Navigation -->
-    <div style="display:flex; border-bottom:2px solid #e0e0e0; margin:1rem 0;">
+    <div style="display:flex; border-bottom:2px solid var(--border); margin:1rem 0;">
         <button class="tab-btn active" data-tab="tabAdmin" onclick="switchTab('userRolesModule', 'tabAdmin')" 
-                style="padding:0.75rem 1.5rem; background:none; border:none; border-bottom:3px solid #8B5CF6; cursor:pointer; font-weight:600; color:#8B5CF6; font-size:1rem; transition:all 0.3s ease;">
+                style="padding:0.75rem 1.5rem; background:none; border:none; border-bottom:3px solid var(--accent); cursor:pointer; font-weight:600; color:var(--accent); font-size:1rem; transition:all 0.3s ease;">
             👑 Create Administrator / Sub-Administrator
         </button>
         <button class="tab-btn" data-tab="tabAgent" onclick="switchTab('userRolesModule', 'tabAgent')" 
-                style="padding:0.75rem 1.5rem; background:none; border:none; border-bottom:3px solid transparent; cursor:pointer; font-weight:600; color:#666; font-size:1rem; transition:all 0.3s ease;">
+                style="padding:0.75rem 1.5rem; background:none; border:none; border-bottom:3px solid transparent; cursor:pointer; font-weight:600; color:var(--muted); font-size:1rem; transition:all 0.3s ease;">
             🤝 Create Agent
         </button>
     </div>
     
     <!-- Tab Content -->
     <div id="tabAdmin" class="tab-content" style="display:block;">
-        <div style="border:1px solid #eee; padding:1.5rem; border-radius:8px;">
+        <div style="border:1px solid var(--border); padding:1.5rem; border-radius:8px;">
             <h3 style="margin-top:0;">Create Administrator / Sub-Administrator</h3>
-            <p style="color:#666; font-size:0.9rem;">
+            <p style="color:var(--muted); font-size:0.9rem;">
                 {% if user.user_category == "Super Administrator" %}
                 Super Administrators can create both Administrators and Sub-Administrators.
                 {% else %}
@@ -355,7 +257,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         <option value="Administrator">Administrator</option>
                         <option value="Sub-Administrator">Sub-Administrator</option>
                     </select>
-                    <small style="color:#666;">Administrators have full access; Sub-Administrators have limited permissions.</small>
+                    <small style="color:var(--muted);">Administrators have full access; Sub-Administrators have limited permissions.</small>
                 </div>
                 {% else %}
                 <input type="hidden" id="subAdminUserCategory" value="Sub-Administrator">
@@ -369,7 +271,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 <input type="text" id="subAdminUsername" placeholder="Username (Optional)" class="form-control">
                 
                 <!-- Permissions Section -->
-                <div style="border:1px solid #e0e0e0; padding:1rem; border-radius:8px; margin-top:0.5rem;">
+                <div style="border:1px solid var(--border); padding:1rem; border-radius:8px; margin-top:0.5rem;">
                     <label style="font-weight:600; display:block; margin-bottom:0.5rem;">Permissions:</label>
                     <div style="display:grid; grid-template-columns: 1fr 1fr; gap:0.5rem;">
                         <label style="display:flex; align-items:center; gap:0.5rem; cursor:pointer;">
@@ -389,7 +291,7 @@ document.addEventListener('DOMContentLoaded', function() {
                             Manage Tenants
                         </label>
                     </div>
-                    <small style="color:#666; display:block; margin-top:0.5rem;">
+                    <small style="color:var(--muted); display:block; margin-top:0.5rem;">
                         {% if user.user_category == "Super Administrator" %}
                         Administrators automatically get all permissions regardless of checkboxes.
                         {% else %}
@@ -405,9 +307,9 @@ document.addEventListener('DOMContentLoaded', function() {
     </div>
     
     <div id="tabAgent" class="tab-content" style="display:none;">
-        <div style="border:1px solid #eee; padding:1.5rem; border-radius:8px;">
+        <div style="border:1px solid var(--border); padding:1.5rem; border-radius:8px;">
             <h3 style="margin-top:0;">Create Agent</h3>
-            <p style="color:#666; font-size:0.9rem;">Agents can manage properties and tenants</p>
+            <p style="color:var(--muted); font-size:0.9rem;">Agents can manage properties and tenants</p>
             <form id="createAgentForm" style="display:flex; flex-direction:column; gap:0.5rem; margin-top:0.5rem;">
                 <input type="text" id="agentUserId" placeholder="User ID" class="form-control" required>
                 <input type="email" id="agentEmail" placeholder="Email" class="form-control" required>
@@ -425,28 +327,28 @@ document.addEventListener('DOMContentLoaded', function() {
  <!-- ======================================== -->
 <!-- MODULE 2: Create Building & Property (Tab Format) -->
 <!-- ======================================== -->
-<div id="buildingPropertyModule" style="display:none; margin-top:2rem; border-top:2px solid #f0f0f0; padding-top:1.5rem;">
+<div id="buildingPropertyModule" class="card section-card module-panel" style="display:none;">
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
-        <h3 style="margin:0;">🏢 Create Building &amp; Property</h3>
-        <button onclick="toggleModule('buildingPropertyModule')" style="background:#EF4444; color:white; border:none; border-radius:50%; width:30px; height:30px; cursor:pointer; font-size:1.2rem;">×</button>
+        <h3 style="margin:0;">Create Building &amp; Property</h3>
+        <button onclick="toggleModule('buildingPropertyModule')" style="background:var(--danger); color:white; border:none; border-radius:50%; width:30px; height:30px; cursor:pointer; font-size:1.2rem;">×</button>
     </div>
     <p>Create a building first, then create properties under that building.</p>
     
     <!-- Tab Navigation -->
-    <div style="display:flex; border-bottom:2px solid #e0e0e0; margin:1rem 0;">
+    <div style="display:flex; border-bottom:2px solid var(--border); margin:1rem 0;">
         <button class="tab-btn active" data-tab="tabBuilding" onclick="switchTab('buildingPropertyModule', 'tabBuilding')" 
-                style="padding:0.75rem 1.5rem; background:none; border:none; border-bottom:3px solid #8B5CF6; cursor:pointer; font-weight:600; color:#8B5CF6; font-size:1rem; transition:all 0.3s ease;">
+                style="padding:0.75rem 1.5rem; background:none; border:none; border-bottom:3px solid var(--accent); cursor:pointer; font-weight:600; color:var(--accent); font-size:1rem; transition:all 0.3s ease;">
             🏗️ Create Building
         </button>
         <button class="tab-btn" data-tab="tabProperty" onclick="switchTab('buildingPropertyModule', 'tabProperty')" 
-                style="padding:0.75rem 1.5rem; background:none; border:none; border-bottom:3px solid transparent; cursor:pointer; font-weight:600; color:#666; font-size:1rem; transition:all 0.3s ease;">
+                style="padding:0.75rem 1.5rem; background:none; border:none; border-bottom:3px solid transparent; cursor:pointer; font-weight:600; color:var(--muted); font-size:1rem; transition:all 0.3s ease;">
             🏠 Create Property
         </button>
     </div>
     
     <!-- Tab Content -->
     <div id="tabBuilding" class="tab-content" style="display:block;">
-        <div style="border:1px solid #eee; padding:1.5rem; border-radius:8px;">
+        <div style="border:1px solid var(--border); padding:1.5rem; border-radius:8px;">
             <h3 style="margin-top:0;">Create Building</h3>
             <form id="createBuildingForm" enctype="multipart/form-data" style="display:flex; flex-direction:column; gap:0.5rem; margin-top:0.5rem;">
                 <input type="text" name="name" id="buildingName" placeholder="Building Name" class="form-control" required>
@@ -457,10 +359,10 @@ document.addEventListener('DOMContentLoaded', function() {
                 <input type="number" name="number_of_units" id="buildingUnits" placeholder="Number of Units" class="form-control" required>
                 <input type="text" name="category" id="buildingCategory" placeholder="Category (e.g., Whole rental)" class="form-control" required>
                 
-                <div style="border:1px dashed #ccc; padding:1rem; border-radius:8px;">
+                <div style="border:1px dashed var(--border-strong); padding:1rem; border-radius:8px;">
                     <label style="display:block; margin-bottom:0.5rem; font-weight:500;">Photos (Optional - Max 4)</label>
                     <input type="file" name="photos" id="buildingPhotos" accept="image/*" multiple class="form-control" style="padding:0.5rem;">
-                    <small style="color:#666;">Supported formats: JPEG, PNG, GIF, WEBP. Max size: 5MB each</small>
+                    <small style="color:var(--muted);">Supported formats: JPEG, PNG, GIF, WEBP. Max size: 5MB each</small>
                     <div id="buildingPhotoPreview" style="display:flex; flex-wrap:wrap; gap:0.5rem; margin-top:0.5rem;"></div>
                 </div>
                 
@@ -473,9 +375,9 @@ document.addEventListener('DOMContentLoaded', function() {
     <!-- Update the tabProperty section in admin.html -->
 
 <div id="tabProperty" class="tab-content" style="display:none;">
-    <div style="border:1px solid #eee; padding:1.5rem; border-radius:8px;">
+    <div style="border:1px solid var(--border); padding:1.5rem; border-radius:8px;">
         <h3 style="margin-top:0;">Create Property</h3>
-        <p style="color:#666; font-size:0.9rem;">Create a new property. You can create multiple similar properties at once.</p>
+        <p style="color:var(--muted); font-size:0.9rem;">Create a new property. You can create multiple similar properties at once.</p>
         
         <form id="createPropertyForm" enctype="multipart/form-data" style="display:flex; flex-direction:column; gap:0.5rem; margin-top:0.5rem;">
             <input type="text" name="name" id="propertyName" placeholder="Property Name (e.g., Apartment)" class="form-control" required>
@@ -493,11 +395,11 @@ document.addEventListener('DOMContentLoaded', function() {
             </select>
             
             <!-- Batch Creation Option -->
-            <div style="border:1px solid #8B5CF6; padding:1rem; border-radius:8px; background:#f5f3ff; margin:0.5rem 0;">
-                <label style="display:block; margin-bottom:0.25rem; font-weight:600; color:#8B5CF6;">
+            <div style="border:1px solid var(--accent); padding:1rem; border-radius:8px; background:var(--accent-tint); margin:0.5rem 0;">
+                <label style="display:block; margin-bottom:0.25rem; font-weight:600; color:var(--accent);">
                     📋 Create Multiple Units
                 </label>
-                <p style="font-size:0.85rem; color:#666; margin-bottom:0.5rem;">
+                <p style="font-size:0.85rem; color:var(--muted); margin-bottom:0.5rem;">
                     Create multiple similar properties with sequential numbering (e.g., Unit 1, Unit 2, etc.)
                 </p>
                 <div style="display:flex; gap:1rem; align-items:center; flex-wrap:wrap;">
@@ -507,20 +409,20 @@ document.addEventListener('DOMContentLoaded', function() {
                     </div>
                     <div style="flex:1; min-width:150px;">
                         <label style="display:block; font-size:0.8rem; font-weight:500; margin-bottom:0.25rem;">Preview</label>
-                        <div id="propertyNamePreview" style="font-size:0.9rem; color:#8B5CF6; padding:0.5rem; background:white; border-radius:4px; border:1px solid #e0e0e0;">
+                        <div id="propertyNamePreview" style="font-size:0.9rem; color:var(--accent); padding:0.5rem; background:white; border-radius:4px; border:1px solid var(--border);">
                             [Property Name] - Unit 1
                         </div>
                     </div>
                 </div>
-                <small style="color:#666; font-size:0.75rem; display:block; margin-top:0.5rem;">
+                <small style="color:var(--muted); font-size:0.75rem; display:block; margin-top:0.5rem;">
                     ⚠️ Each property will be created individually with the same description, price, and photos.
                 </small>
             </div>
             
-            <div style="border:1px dashed #ccc; padding:1rem; border-radius:8px;">
+            <div style="border:1px dashed var(--border-strong); padding:1rem; border-radius:8px;">
                 <label style="display:block; margin-bottom:0.5rem; font-weight:500;">Photos (Optional - Max 4)</label>
                 <input type="file" name="photos" id="propertyPhotos" accept="image/*" multiple class="form-control" style="padding:0.5rem;">
-                <small style="color:#666;">Supported formats: JPEG, PNG, GIF, WEBP. Max size: 5MB each</small>
+                <small style="color:var(--muted);">Supported formats: JPEG, PNG, GIF, WEBP. Max size: 5MB each</small>
                 <div id="propertyPhotoPreview" style="display:flex; flex-wrap:wrap; gap:0.5rem; margin-top:0.5rem;"></div>
             </div>
             
@@ -535,33 +437,33 @@ document.addEventListener('DOMContentLoaded', function() {
  <!-- ======================================== -->
 <!-- MODULE 3: Agreements & Documents (Tab Format) -->
 <!-- ======================================== -->
-<div id="agreementsModule" style="display:none; margin-top:2rem; border-top:2px solid #f0f0f0; padding-top:1.5rem;">
+<div id="agreementsModule" class="card section-card module-panel" style="display:none;">
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
-        <h3 style="margin:0;">📄 Agreements &amp; Documents</h3>
-        <button onclick="toggleModule('agreementsModule')" style="background:#EF4444; color:white; border:none; border-radius:50%; width:30px; height:30px; cursor:pointer; font-size:1.2rem;">×</button>
+        <h3 style="margin:0;">Agreements &amp; Documents</h3>
+        <button onclick="toggleModule('agreementsModule')" style="background:var(--danger); color:white; border:none; border-radius:50%; width:30px; height:30px; cursor:pointer; font-size:1.2rem;">×</button>
     </div>
     <p>Create property agreements, warning letters, and eviction notices</p>
     
     <!-- Tab Navigation -->
-    <div style="display:flex; border-bottom:2px solid #e0e0e0; margin:1rem 0; flex-wrap:wrap;">
+    <div style="display:flex; border-bottom:2px solid var(--border); margin:1rem 0; flex-wrap:wrap;">
         <button class="tab-btn active" data-tab="tabAgreement" onclick="switchTab('agreementsModule', 'tabAgreement')" 
-                style="padding:0.75rem 1.5rem; background:none; border:none; border-bottom:3px solid #10B981; cursor:pointer; font-weight:600; color:#10B981; font-size:1rem; transition:all 0.3s ease;">
+                style="padding:0.75rem 1.5rem; background:none; border:none; border-bottom:3px solid var(--success); cursor:pointer; font-weight:600; color:var(--success); font-size:1rem; transition:all 0.3s ease;">
             📝 Agreement / Contract
         </button>
         <button class="tab-btn" data-tab="tabWarning" onclick="switchTab('agreementsModule', 'tabWarning')" 
-                style="padding:0.75rem 1.5rem; background:none; border:none; border-bottom:3px solid transparent; cursor:pointer; font-weight:600; color:#666; font-size:1rem; transition:all 0.3s ease;">
+                style="padding:0.75rem 1.5rem; background:none; border:none; border-bottom:3px solid transparent; cursor:pointer; font-weight:600; color:var(--muted); font-size:1rem; transition:all 0.3s ease;">
             ⚠️ Warning Letter
         </button>
         <button class="tab-btn" data-tab="tabEviction" onclick="switchTab('agreementsModule', 'tabEviction')" 
-                style="padding:0.75rem 1.5rem; background:none; border:none; border-bottom:3px solid transparent; cursor:pointer; font-weight:600; color:#666; font-size:1rem; transition:all 0.3s ease;">
+                style="padding:0.75rem 1.5rem; background:none; border:none; border-bottom:3px solid transparent; cursor:pointer; font-weight:600; color:var(--muted); font-size:1rem; transition:all 0.3s ease;">
             🚫 Eviction Notice
         </button>
     </div>
     
     <!-- Tab Content -->
     <div id="tabAgreement" class="tab-content" style="display:block;">
-        <div style="border:1px solid #10B981; padding:1.5rem; border-radius:8px; border-left:4px solid #10B981;">
-            <h3 style="margin-top:0; color:#10B981;">📝 Create Agreement / Contract</h3>
+        <div style="border:1px solid var(--success); padding:1.5rem; border-radius:8px; border-left:4px solid var(--success);">
+            <h3 style="margin-top:0; color:var(--success);">Create Agreement / Contract</h3>
             <form id="createAgreementForm" style="display:flex; flex-direction:column; gap:0.5rem; margin-top:0.5rem;">
                 <select id="agreementProperty" class="form-control" required>
                     <option value="">Select Property</option>
@@ -579,15 +481,15 @@ document.addEventListener('DOMContentLoaded', function() {
                 <input type="date" id="agreementEndDate" class="form-control" required>
                 <input type="number" id="agreementRentAmount" placeholder="Rent Amount (₦)" class="form-control" required>
                 <textarea id="agreementTerms" placeholder="Terms & Conditions" class="form-control" rows="3" required></textarea>
-                <button type="submit" class="btn btn-primary" style="background:#10B981;">Create Agreement</button>
+                <button type="submit" class="btn btn-primary" style="background:var(--success);">Create Agreement</button>
             </form>
             <div id="createAgreementResult" style="margin-top:0.5rem;"></div>
         </div>
     </div>
     
     <div id="tabWarning" class="tab-content" style="display:none;">
-        <div style="border:1px solid #F59E0B; padding:1.5rem; border-radius:8px; border-left:4px solid #F59E0B;">
-            <h3 style="margin-top:0; color:#F59E0B;">⚠️ Create Warning Letter</h3>
+        <div style="border:1px solid var(--warning); padding:1.5rem; border-radius:8px; border-left:4px solid var(--warning);">
+            <h3 style="margin-top:0; color:var(--warning);">Create Warning Letter</h3>
             <form id="createWarningForm" style="display:flex; flex-direction:column; gap:0.5rem; margin-top:0.5rem;">
                 <select id="warningProperty" class="form-control" required>
                     <option value="">Select Property</option>
@@ -604,15 +506,15 @@ document.addEventListener('DOMContentLoaded', function() {
                 <input type="text" id="warningSubject" placeholder="Subject" class="form-control" required>
                 <textarea id="warningBody" placeholder="Warning details / reason" class="form-control" rows="3" required></textarea>
                 <input type="date" id="warningDate" class="form-control" required>
-                <button type="submit" class="btn btn-primary" style="background:#F59E0B;">Send Warning Letter</button>
+                <button type="submit" class="btn btn-primary" style="background:var(--warning);">Send Warning Letter</button>
             </form>
             <div id="createWarningResult" style="margin-top:0.5rem;"></div>
         </div>
     </div>
     
     <div id="tabEviction" class="tab-content" style="display:none;">
-        <div style="border:1px solid #EF4444; padding:1.5rem; border-radius:8px; border-left:4px solid #EF4444;">
-            <h3 style="margin-top:0; color:#EF4444;">🚫 Create Eviction Notice</h3>
+        <div style="border:1px solid var(--danger); padding:1.5rem; border-radius:8px; border-left:4px solid var(--danger);">
+            <h3 style="margin-top:0; color:var(--danger);">Create Eviction Notice</h3>
             <form id="createEvictionForm" style="display:flex; flex-direction:column; gap:0.5rem; margin-top:0.5rem;">
                 <select id="evictionProperty" class="form-control" required>
                     <option value="">Select Property</option>
@@ -629,7 +531,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 <input type="text" id="evictionReason" placeholder="Reason for Eviction" class="form-control" required>
                 <input type="date" id="evictionDate" placeholder="Eviction Date" class="form-control" required>
                 <textarea id="evictionDetails" placeholder="Additional details" class="form-control" rows="2"></textarea>
-                <button type="submit" class="btn btn-primary" style="background:#EF4444;">Issue Eviction Notice</button>
+                <button type="submit" class="btn btn-primary" style="background:var(--danger);">Issue Eviction Notice</button>
             </form>
             <div id="createEvictionResult" style="margin-top:0.5rem;"></div>
         </div>
@@ -638,46 +540,46 @@ document.addEventListener('DOMContentLoaded', function() {
     <!-- ======================================== -->
     <!-- MODULE 4: View My Team -->
     <!-- ======================================== -->
-    <div id="viewTeamModule" style="display:none; margin-top:2rem; border-top:2px solid #f0f0f0; padding-top:1.5rem;">
+    <div id="viewTeamModule" class="card section-card module-panel" style="display:none;">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
-            <h3 style="margin:0;">👥 My Team</h3>
-            <button onclick="toggleModule('viewTeamModule')" style="background:#EF4444; color:white; border:none; border-radius:50%; width:30px; height:30px; cursor:pointer; font-size:1.2rem;">×</button>
+            <h3 style="margin:0;">My Team</h3>
+            <button onclick="toggleModule('viewTeamModule')" style="background:var(--danger); color:white; border:none; border-radius:50%; width:30px; height:30px; cursor:pointer; font-size:1.2rem;">×</button>
         </div>
         <p>View and manage your Sub-Administrators and Agents</p>
         
         <div id="teamList" style="margin-top:1rem;">
-            <div style="color:#8B5CF6;">⏳ Loading your team...</div>
+            <div style="color:var(--accent);">⏳ Loading your team...</div>
         </div>
     </div>
     
     <!-- ======================================== -->
     <!-- MODULE 5: Tenants Report -->
     <!-- ======================================== -->
-    <div id="tenantsReportModule" style="display:none; margin-top:2rem; border-top:2px solid #f0f0f0; padding-top:1.5rem;">
+    <div id="tenantsReportModule" class="card section-card module-panel" style="display:none;">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
-            <h3 style="margin:0;">📊 Tenants Report</h3>
-            <button onclick="toggleModule('tenantsReportModule')" style="background:#EF4444; color:white; border:none; border-radius:50%; width:30px; height:30px; cursor:pointer; font-size:1.2rem;">×</button>
+            <h3 style="margin:0;">Tenants Report</h3>
+            <button onclick="toggleModule('tenantsReportModule')" style="background:var(--danger); color:white; border:none; border-radius:50%; width:30px; height:30px; cursor:pointer; font-size:1.2rem;">×</button>
         </div>
         <p>View all tenants under your management with rental status</p>
         
         <!-- Summary Cards -->
         <div id="tenantSummary" style="display:grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap:1rem; margin:1rem 0;">
-            <div class="stat-card" style="background:#f8f9fa;">
+            <div class="stat-card" style="background:var(--surface-2);">
                 <div class="stat-number" id="totalTenants">0</div>
                 <div class="stat-label">Total Tenants</div>
             </div>
-            <div class="stat-card" style="background:#FEF3C7;">
-                <div class="stat-number" id="expiringSoonCount" style="color:#F59E0B;">0</div>
+            <div class="stat-card" style="background:var(--warning-tint);">
+                <div class="stat-number" id="expiringSoonCount" style="color:var(--warning);">0</div>
                 <div class="stat-label">Expiring Soon</div>
             </div>
-            <div class="stat-card" style="background:#FEE2E2;">
-                <div class="stat-number" id="overdueCount" style="color:#EF4444;">0</div>
+            <div class="stat-card" style="background:var(--danger-tint);">
+                <div class="stat-number" id="overdueCount" style="color:var(--danger);">0</div>
                 <div class="stat-label">Overdue</div>
             </div>
         </div>
         
         <div id="tenantsList" style="margin-top:1rem;">
-            <div style="color:#8B5CF6;">⏳ Loading tenants...</div>
+            <div style="color:var(--accent);">⏳ Loading tenants...</div>
         </div>
     </div>
     
@@ -685,30 +587,30 @@ document.addEventListener('DOMContentLoaded', function() {
 <!-- ======================================== -->
 <!-- MODULE 6: Manage Buildings -->
 <!-- ======================================== -->
-<div id="manageBuildingsModule" style="display:none; margin-top:2rem; border-top:2px solid #f0f0f0; padding-top:1.5rem;">
+<div id="manageBuildingsModule" class="card section-card module-panel" style="display:none;">
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
-        <h3 style="margin:0;">🏗️ Manage Buildings</h3>
-        <button onclick="toggleModule('manageBuildingsModule')" style="background:#EF4444; color:white; border:none; border-radius:50%; width:30px; height:30px; cursor:pointer; font-size:1.2rem;">×</button>
+        <h3 style="margin:0;">Manage Buildings</h3>
+        <button onclick="toggleModule('manageBuildingsModule')" style="background:var(--danger); color:white; border:none; border-radius:50%; width:30px; height:30px; cursor:pointer; font-size:1.2rem;">×</button>
     </div>
     <p>View, edit, and delete buildings in the system.</p>
     
     <div id="buildingsListContainer" style="margin-top:1rem;">
-        <div style="color:#8B5CF6;">⏳ Loading buildings...</div>
+        <div style="color:var(--accent);">⏳ Loading buildings...</div>
     </div>
 </div>
 
 <!-- ======================================== -->
 <!-- MODULE 7: Manage Properties -->
 <!-- ======================================== -->
-<div id="managePropertiesModule" style="display:none; margin-top:2rem; border-top:2px solid #f0f0f0; padding-top:1.5rem;">
+<div id="managePropertiesModule" class="card section-card module-panel" style="display:none;">
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
-        <h3 style="margin:0;">🏠 Manage Properties</h3>
-        <button onclick="toggleModule('managePropertiesModule')" style="background:#EF4444; color:white; border:none; border-radius:50%; width:30px; height:30px; cursor:pointer; font-size:1.2rem;">×</button>
+        <h3 style="margin:0;">Manage Properties</h3>
+        <button onclick="toggleModule('managePropertiesModule')" style="background:var(--danger); color:white; border:none; border-radius:50%; width:30px; height:30px; cursor:pointer; font-size:1.2rem;">×</button>
     </div>
     <p>View, edit, and delete properties in the system.</p>
     
     <div id="propertiesListContainer" style="margin-top:1rem;">
-        <div style="color:#8B5CF6;">⏳ Loading properties...</div>
+        <div style="color:var(--accent);">⏳ Loading properties...</div>
     </div>
 </div>
 
@@ -716,15 +618,15 @@ document.addEventListener('DOMContentLoaded', function() {
 <!-- MODULE 8: Manage All Users -->
 <!-- ======================================== -->
 {% if user.user_category in ["Super Administrator", "Administrator"] %}
-<div id="manageAllUsersModule" style="display:none; margin-top:2rem; border-top:2px solid #f0f0f0; padding-top:1.5rem;">
+<div id="manageAllUsersModule" class="card section-card module-panel" style="display:none;">
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
-        <h3 style="margin:0;">👥 Manage All Users</h3>
-        <button onclick="toggleModule('manageAllUsersModule')" style="background:#EF4444; color:white; border:none; border-radius:50%; width:30px; height:30px; cursor:pointer; font-size:1.2rem;">×</button>
+        <h3 style="margin:0;">Manage All Users</h3>
+        <button onclick="toggleModule('manageAllUsersModule')" style="background:var(--danger); color:white; border:none; border-radius:50%; width:30px; height:30px; cursor:pointer; font-size:1.2rem;">×</button>
     </div>
     <p>View, edit, and delete user accounts. Super Administrators can see all users; Administrators can see users they created.</p>
     
     <div id="allUsersListContainer" style="margin-top:1rem;">
-        <div style="color:#8B5CF6;">⏳ Loading users...</div>
+        <div style="color:var(--accent);">⏳ Loading users...</div>
     </div>
 </div>
 {% endif %}
@@ -740,8 +642,8 @@ document.addEventListener('DOMContentLoaded', function() {
 <!-- ======================================== -->
 <!-- ADMIN: MANAGE USERS (with visibility restrictions) -->
 <!-- ======================================== -->
-<div style="background:white; padding:2rem; border-radius:8px; box-shadow:0 2px 8px rgba(0,0,0,0.1); margin:2rem 0;">
-    <h2>👤 Manage Users</h2>
+<section class="card section-card" id="manageUsers">
+    <h2>Manage Users</h2>
     <p>Search, view, and manage user accounts</p>
     
     <!-- Search and Filter -->
@@ -777,7 +679,7 @@ document.addEventListener('DOMContentLoaded', function() {
     </div>
     
     <!-- User Management Actions -->
-    <div style="display:flex; gap:1rem; margin-top:1rem; flex-wrap:wrap; align-items:center; border-top:1px solid #eee; padding-top:1rem;">
+    <div style="display:flex; gap:1rem; margin-top:1rem; flex-wrap:wrap; align-items:center; border-top:1px solid var(--border); padding-top:1rem;">
         <div style="flex:1; min-width:200px;">
             <label style="display:block; font-size:0.9rem; margin-bottom:0.25rem;">Selected User ID</label>
             <input type="text" id="manageUserId" placeholder="User ID" class="form-control" style="width:100%;">
@@ -798,15 +700,15 @@ document.addEventListener('DOMContentLoaded', function() {
     
     <!-- User List Results -->
     <div id="userListContainer" style="margin-top:1.5rem; max-height:500px; overflow-y:auto;">
-        <div style="color:#8B5CF6;">⏳ Loading users...</div>
+        <div style="color:var(--accent);">⏳ Loading users...</div>
     </div>
-</div>
+</section>
 
 <link rel="stylesheet" href="/static/css/page-admin.css?v={{ asset_v }}">
 
 <!-- Admin: Assign Tenant with Property -->
-<div style="background:white; padding:2rem; border-radius:8px; box-shadow:0 2px 8px rgba(0,0,0,0.1); margin:2rem 0;">
-    <h2>🏠 Assign Tenant to Property</h2>
+<section class="card section-card" id="assignTenant">
+    <h2>Assign Tenant to Property</h2>
     <p>Assign a tenant to a property with rental dates (Agents and Sub-Admins need approval)</p>
     
     <div style="display:flex; flex-direction:column; gap:1rem; margin-top:1rem;">
@@ -817,7 +719,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 <select id="assignTenantUserId" class="form-control" style="width:100%;" required>
                     <option value="">-- Select User --</option>
                 </select>
-                <small style="color:#666; font-size:0.8rem;">Only regular users (non-tenants) are shown</small>
+                <small style="color:var(--muted); font-size:0.8rem;">Only regular users (non-tenants) are shown</small>
             </div>
             <div style="flex:1; min-width:150px;">
                 <label style="display:block; margin-bottom:0.25rem; font-weight:500;">Select Property</label>
@@ -844,30 +746,33 @@ document.addEventListener('DOMContentLoaded', function() {
         <button onclick="assignTenantToProperty()" class="btn btn-primary" style="width:100%;">Assign Tenant</button>
     </div>
     <div id="assignTenantResult" style="margin-top:1rem;"></div>
-</div>
+</section>
 
 <!-- Admin: Tenant Request Management -->
-<div style="background:white; padding:2rem; border-radius:8px; box-shadow:0 2px 8px rgba(0,0,0,0.1); margin:2rem 0;">
-    <h2>📋 Pending Tenant Requests</h2>
+<section class="card section-card" id="tenantRequests">
+    <h2>Pending Tenant Requests</h2>
     <p>Review and approve or reject tenant assignment requests. Rental dates must be set when approving.</p>
     
     <div id="tenantRequestsContainer">
-        <div style="color:#8B5CF6;">⏳ Loading requests...</div>
+        <div style="color:var(--accent);">⏳ Loading requests...</div>
     </div>
     <div id="tenantRequestActionResult" style="margin-top:1rem;"></div>
-</div>
+</section>
 
 <!-- Admin: Pending Payment Confirmations -->
 {% if user.user_category in ["Super Administrator", "Administrator"] %}
-<div style="background:white; padding:2rem; border-radius:8px; box-shadow:0 2px 8px rgba(0,0,0,0.1); margin:2rem 0;">
-    <h2>💰 Pending Payment Confirmations</h2>
+<section class="card section-card" id="pendingPayments">
+    <h2>Pending Payment Confirmations</h2>
     <p>Tenants who have made payment and are awaiting verification</p>
     
     <div id="pendingPaymentsContainer">
-        <div style="color:#8B5CF6;">⏳ Loading pending payments...</div>
+        <div style="color:var(--accent);">⏳ Loading pending payments...</div>
     </div>
-</div>
+</section>
 {% endif %}
+
+</div><!-- /.app-main -->
+</div><!-- /.app-layout -->
 
 <script src="/static/js/page-admin2.js?v={{ asset_v }}"></script>
 {% endblock %}

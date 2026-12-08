@@ -4,10 +4,10 @@
 function showToast(message, type = 'success') {
     const toast = document.createElement('div');
     const colors = {
-        success: '#10B981',
-        error: '#EF4444',
-        warning: '#F59E0B',
-        info: '#8B5CF6'
+        success: 'var(--success)',
+        error: 'var(--danger)',
+        warning: 'var(--warning)',
+        info: 'var(--accent)'
     };
     
     toast.style.cssText = `
@@ -19,10 +19,10 @@ function showToast(message, type = 'success') {
         border-radius: 0.5rem;
         box-shadow: 0 4px 12px rgba(0,0,0,0.15);
         z-index: 9999;
-        border-left: 4px solid ${colors[type] || '#8B5CF6'};
+        border-left: 4px solid ${colors[type] || 'var(--accent)'};
         max-width: 450px;
         animation: slideIn 0.3s ease;
-        font-family: Arial, sans-serif;
+        font-family: inherit;
         display: flex;
         align-items: center;
         justify-content: space-between;
@@ -31,11 +31,11 @@ function showToast(message, type = 'success') {
     toast.innerHTML = `
         <div style="display:flex; align-items:center; gap:0.75rem;">
             <i class="fas fa-${esc(type === 'success' ? 'check-circle' : type === 'error' ? 'exclamation-circle' : 'info-circle')}" 
-               style="color:${esc(colors[type] || '#8B5CF6')}; font-size:1.25rem;"></i>
+               style="color:${esc(colors[type] || 'var(--accent)')}; font-size:1.25rem;"></i>
             <span style="white-space:pre-line;">${esc(message)}</span>
         </div>
         <button onclick="this.parentElement.remove()" 
-                style="background:none; border:none; font-size:1.5rem; cursor:pointer; color:#9CA3AF; padding:0 0 0 1rem;">
+                style="background:none; border:none; font-size:1.5rem; cursor:pointer; color:var(--muted-2); padding:0 0 0 1rem;">
             ×
         </button>
     `;
@@ -65,8 +65,8 @@ async function loadAvailablePropertiesWithPagination() {
     }
     
     grid.innerHTML = `
-        <div style="grid-column:1/-1; text-align:center; padding:2rem; color:#8B5CF6;">
-            <div style="display:inline-block; width:40px; height:40px; border:3px solid #f3f3f3; border-top:3px solid #8B5CF6; border-radius:50%; animation:spin 0.8s linear infinite;"></div>
+        <div style="grid-column:1/-1; text-align:center; padding:2rem; color:var(--accent);">
+            <div style="display:inline-block; width:40px; height:40px; border:3px solid var(--accent-tint); border-top:3px solid var(--accent); border-radius:50%; animation:spin 0.8s linear infinite;"></div>
             <p style="margin-top:0.5rem;">Loading properties...</p>
         </div>
     `;
@@ -84,8 +84,8 @@ async function loadAvailablePropertiesWithPagination() {
         } else {
             grid.innerHTML = `
                 <div style="grid-column:1/-1; text-align:center; padding:2rem; background:white; border-radius:8px; box-shadow:0 2px 8px rgba(0,0,0,0.1);">
-                    <p style="color:#666;">No properties available at the moment.</p>
-                    <p style="color:#999; font-size:0.9rem;">Check back later for new listings.</p>
+                    <p style="color:var(--muted);">No properties available at the moment.</p>
+                    <p style="color:var(--muted-2); font-size:0.9rem;">Check back later for new listings.</p>
                 </div>
             `;
             document.getElementById('paginationControls').style.display = 'none';
@@ -94,7 +94,7 @@ async function loadAvailablePropertiesWithPagination() {
         console.error('Error loading properties:', error);
         grid.innerHTML = `
             <div style="grid-column:1/-1; text-align:center; padding:2rem; background:white; border-radius:8px; box-shadow:0 2px 8px rgba(0,0,0,0.1);">
-                <p style="color:#EF4444;">❌ Error loading properties: ${esc(error.message)}</p>
+                <p style="color:var(--danger);">❌ Error loading properties: ${esc(error.message)}</p>
                 <button onclick="loadAvailablePropertiesWithPagination()" class="btn btn-primary" style="margin-top:0.5rem;">🔄 Retry</button>
             </div>
         `;
@@ -120,7 +120,7 @@ function displayPropertiesPage() {
     if (pageProperties.length === 0) {
         grid.innerHTML = `
             <div style="text-align:center; padding:2rem; background:white; border-radius:8px; box-shadow:0 2px 8px rgba(0,0,0,0.1);">
-                <p style="color:#666;">No properties available.</p>
+                <p style="color:var(--muted);">No properties available.</p>
             </div>
         `;
         return;
@@ -139,9 +139,9 @@ function displayPropertiesPage() {
                     ${photoUrl ? `
                         <img loading="lazy" decoding="async" src="${esc(photoUrl)}" 
                              alt="${esc(property.name)}"
-                             onerror="this.style.display='none'; this.parentElement.innerHTML='<div style=\\'display:flex; align-items:center; justify-content:center; height:100%; min-height:200px; color:#999; font-size:3rem;\\'>🏠</div>';">
+                             onerror="this.style.display='none'; this.parentElement.innerHTML='<div style=\\'display:flex; align-items:center; justify-content:center; height:100%; min-height:200px; color:var(--muted-2); font-size:3rem;\\'>🏠</div>';">
                     ` : `
-                        <div style="display:flex; align-items:center; justify-content:center; height:100%; min-height:200px; color:#999; font-size:3rem;">
+                        <div style="display:flex; align-items:center; justify-content:center; height:100%; min-height:200px; color:var(--muted-2); font-size:3rem;">
                             🏠
                         </div>
                     `}
@@ -164,7 +164,7 @@ function displayPropertiesPage() {
                                      onclick="event.stopPropagation(); window.open('${escJs(photo)}', '_blank');">
                             `).join('')}
                             ${property.photos.length > 4 ? `
-                                <span style="display:flex; align-items:center; color:#999; font-size:0.7rem; padding:0 0.5rem;">
+                                <span style="display:flex; align-items:center; color:var(--muted-2); font-size:0.7rem; padding:0 0.5rem;">
                                     +${esc(property.photos.length - 4)} more
                                 </span>
                             ` : ''}
@@ -209,8 +209,8 @@ async function showPropertyDetails(propertyId) {
     
     modal.style.display = 'flex';
     content.innerHTML = `
-        <div style="text-align:center; padding:2rem; color:#8B5CF6;">
-            <div style="display:inline-block; width:40px; height:40px; border:3px solid #f3f3f3; border-top:3px solid #8B5CF6; border-radius:50%; animation:spin 0.8s linear infinite;"></div>
+        <div style="text-align:center; padding:2rem; color:var(--accent);">
+            <div style="display:inline-block; width:40px; height:40px; border:3px solid var(--accent-tint); border-top:3px solid var(--accent); border-radius:50%; animation:spin 0.8s linear infinite;"></div>
             <p style="margin-top:0.5rem;">Loading property details...</p>
         </div>
     `;
@@ -232,29 +232,29 @@ async function showPropertyDetails(propertyId) {
             let escalationHtml = '';
             if (escalationContacts.length > 0) {
                 escalationHtml = `
-                    <div style="margin:1rem 0; padding:1rem; background:#fef3c7; border-radius:8px; border-left:4px solid #F59E0B;">
-                        <h4 style="margin-top:0; color:#92400E;">📞 Contact & Escalation</h4>
+                    <div style="margin:1rem 0; padding:1rem; background:var(--warning-tint); border-radius:8px; border-left:4px solid var(--warning);">
+                        <h4 style="margin-top:0; color:var(--warning-ink);">Contact & Escalation</h4>
                         <div style="display:grid; grid-template-columns: 1fr 1fr; gap:0.5rem;">
                 `;
                 escalationContacts.forEach((contact, index) => {
                     const levelIcon = index === 0 ? '⭐' : '⬆️';
-                    const levelColor = index === 0 ? '#10B981' : '#F59E0B';
+                    const levelColor = index === 0 ? 'var(--success)' : 'var(--warning)';
                     escalationHtml += `
-                        <div style="border:1px solid #e0e0e0; padding:0.75rem; border-radius:6px; background:white;">
+                        <div style="border:1px solid var(--border); padding:0.75rem; border-radius:6px; background:white;">
                             <div style="display:flex; align-items:center; gap:0.5rem;">
                                 <span style="color:${esc(levelColor)};">${levelIcon}</span>
                                 <strong>Level ${esc(index + 1)}:</strong>
-                                <span style="color:#8B5CF6;">${esc(contact.role || 'Support')}</span>
+                                <span style="color:var(--accent);">${esc(contact.role || 'Support')}</span>
                             </div>
                             <div style="font-size:0.9rem; margin-top:0.25rem;">
                                 <div><strong>${esc(contact.name || 'Unknown')}</strong></div>
-                                <div style="color:#666; font-size:0.8rem;">
+                                <div style="color:var(--muted); font-size:0.8rem;">
                                     📞 ${esc(contact.phone || 'Not provided')}
                                 </div>
-                                <div style="color:#666; font-size:0.8rem;">
+                                <div style="color:var(--muted); font-size:0.8rem;">
                                     ✉️ ${esc(contact.email || 'Not provided')}
                                 </div>
-                                <div style="color:#999; font-size:0.7rem; margin-top:0.25rem;">
+                                <div style="color:var(--muted-2); font-size:0.7rem; margin-top:0.25rem;">
                                     ${esc(contact.response_time || '')}
                                 </div>
                             </div>
@@ -275,9 +275,9 @@ async function showPropertyDetails(propertyId) {
                     const msgTime = msg.created_at ? new Date(msg.created_at).toLocaleString() : '';
                     chatHtml += `
                         <div style="text-align:${esc(isOwn ? 'right' : 'left')}; margin:0.5rem 0;">
-                            <div style="display:inline-block; background:${esc(isOwn ? '#8B5CF6' : 'white')}; color:${esc(isOwn ? 'white' : '#333')}; padding:0.5rem 1rem; border-radius:12px; max-width:80%; word-wrap:break-word; ${esc(!isOwn ? 'border:1px solid #e0e0e0;' : '')}">
+                            <div style="display:inline-block; background:${esc(isOwn ? 'var(--accent)' : 'white')}; color:${esc(isOwn ? 'white' : 'var(--ink)')}; padding:0.5rem 1rem; border-radius:12px; max-width:80%; word-wrap:break-word; ${esc(!isOwn ? 'border:1px solid var(--border);' : '')}">
                                 ${esc(msg.message)}
-                                <div style="font-size:0.6rem; color:${esc(isOwn ? 'rgba(255,255,255,0.7)' : '#999')}; margin-top:0.25rem;">
+                                <div style="font-size:0.6rem; color:${esc(isOwn ? 'rgba(255,255,255,0.7)' : 'var(--muted-2)')}; margin-top:0.25rem;">
                                     ${esc(msg.sender_name || msg.sender_id)} • ${esc(msgTime)}
                                     ${esc(msg.escalated ? ' ⚠️ Escalated' : '')}
                                 </div>
@@ -302,43 +302,43 @@ async function showPropertyDetails(propertyId) {
             }
             
             content.innerHTML = `
-                <h2 style="color:#8B5CF6; margin-top:0;">${esc(prop.name)}</h2>
+                <h2 style="color:var(--accent); margin-top:0;">${esc(prop.name)}</h2>
                 
                 ${photosHtml}
                 
-                <div style="display:grid; grid-template-columns: 1fr 1fr; gap:0.5rem; margin:1rem 0; background:#f8f9fa; padding:1rem; border-radius:8px;">
+                <div style="display:grid; grid-template-columns: 1fr 1fr; gap:0.5rem; margin:1rem 0; background:var(--surface-2); padding:1rem; border-radius:8px;">
                     <div><strong>📍 Building:</strong> ${esc(prop.building_name || 'Unknown')}</div>
                     <div><strong>💰 Price:</strong> ₦${esc(Number(prop.price).toLocaleString())}</div>
-                    <div><strong>📋 Status:</strong> <span style="color:#10B981; font-weight:500;">Available</span></div>
+                    <div><strong>📋 Status:</strong> <span style="color:var(--success); font-weight:500;">Available</span></div>
                     <div><strong>📅 Added:</strong> ${esc(prop.created_at ? new Date(prop.created_at).toLocaleDateString() : 'N/A')}</div>
                     <div style="grid-column: span 2;"><strong>🏢 Address:</strong> ${esc(prop.building_address || 'Not specified')}</div>
                 </div>
                 
                 <div style="margin:1rem 0;">
-                    <h4>📝 Description</h4>
-                    <p style="background:#f8f9fa; padding:0.75rem; border-radius:8px; margin-top:0.25rem; line-height:1.6;">${esc(prop.description || 'No description available.')}</p>
+                    <h4>Description</h4>
+                    <p style="background:var(--surface-2); padding:0.75rem; border-radius:8px; margin-top:0.25rem; line-height:1.6;">${esc(prop.description || 'No description available.')}</p>
                 </div>
                 
                 ${escalationHtml}
                 
                 <!-- Chat Module -->
-                <div style="margin:1rem 0; border:1px solid #e0e0e0; border-radius:8px; overflow:hidden;">
-                    <div style="background:#8B5CF6; color:white; padding:0.75rem 1rem; display:flex; justify-content:space-between; align-items:center;">
+                <div style="margin:1rem 0; border:1px solid var(--border); border-radius:8px; overflow:hidden;">
+                    <div style="background:var(--accent); color:white; padding:0.75rem 1rem; display:flex; justify-content:space-between; align-items:center;">
                         <span>💬 Chat with Agent</span>
                         <span style="font-size:0.8rem; opacity:0.8;">${esc(agent.name || 'Property Manager')}</span>
                     </div>
-                    <div style="padding:1rem; max-height:250px; overflow-y:auto; background:#f8f9fa;" id="chatMessages">
-                        ${chatHtml || '<div style="text-align:center; color:#999; font-size:0.9rem; padding:1rem 0;">No messages yet. Start a conversation with the agent.</div>'}
+                    <div style="padding:1rem; max-height:250px; overflow-y:auto; background:var(--surface-2);" id="chatMessages">
+                        ${chatHtml || '<div style="text-align:center; color:var(--muted-2); font-size:0.9rem; padding:1rem 0;">No messages yet. Start a conversation with the agent.</div>'}
                     </div>
-                    <div style="display:flex; padding:0.5rem; background:white; border-top:1px solid #e0e0e0;">
-                        <input type="text" id="chatInput" placeholder="Type your message..." style="flex:1; padding:0.5rem; border:1px solid #ddd; border-radius:4px; margin-right:0.5rem;" onkeypress="if(event.key==='Enter') sendChatMessage('${escJs(prop._id || prop.id)}')">
+                    <div style="display:flex; padding:0.5rem; background:white; border-top:1px solid var(--border);">
+                        <input type="text" id="chatInput" placeholder="Type your message..." style="flex:1; padding:0.5rem; border:1px solid var(--border-strong); border-radius:4px; margin-right:0.5rem;" onkeypress="if(event.key==='Enter') sendChatMessage('${escJs(prop._id || prop.id)}')">
                         <button onclick="sendChatMessage('${escJs(prop._id || prop.id)}')" class="btn btn-primary" style="padding:0.5rem 1rem;">Send</button>
                     </div>
-                    <div id="escalationInfo" style="padding:0.5rem 1rem; background:#fef3c7; display:none; font-size:0.8rem; color:#92400E;">
+                    <div id="escalationInfo" style="padding:0.5rem 1rem; background:var(--warning-tint); display:none; font-size:0.8rem; color:var(--warning-ink);">
                         ⏳ If you don't receive a response in 3 hours, click the "Escalate" button below.
                     </div>
-                    <div style="display:flex; gap:0.5rem; padding:0.5rem 1rem; background:white; border-top:1px solid #e0e0e0;">
-                        <button onclick="escalateChat('${escJs(prop._id || prop.id)}')" class="btn btn-primary" style="background:#F59E0B; font-size:0.8rem;">
+                    <div style="display:flex; gap:0.5rem; padding:0.5rem 1rem; background:white; border-top:1px solid var(--border);">
+                        <button onclick="escalateChat('${escJs(prop._id || prop.id)}')" class="btn btn-primary" style="background:var(--warning); font-size:0.8rem;">
                             ⬆️ Escalate to Admin
                         </button>
                         <button onclick="refreshChat('${escJs(prop._id || prop.id)}')" class="btn btn-secondary" style="font-size:0.8rem;">
@@ -350,7 +350,7 @@ async function showPropertyDetails(propertyId) {
                 <div style="display:flex; gap:0.5rem; margin-top:1rem; flex-wrap:wrap;">
                     <button onclick="closePropertyModal()" class="btn btn-secondary">Close</button>
                     ${prop.available ? `<button onclick="requestProperty('${escJs(prop._id || prop.id)}')" class="btn btn-primary">🏠 Request Property</button>` : ''}
-                    ${escalationContacts.length > 1 ? `<span style="font-size:0.7rem; color:#666; padding:0.5rem;">${esc(escalationContacts.length)} level(s) of support available</span>` : ''}
+                    ${escalationContacts.length > 1 ? `<span style="font-size:0.7rem; color:var(--muted); padding:0.5rem;">${esc(escalationContacts.length)} level(s) of support available</span>` : ''}
                 </div>
             `;
             
@@ -363,7 +363,7 @@ async function showPropertyDetails(propertyId) {
         } else {
             content.innerHTML = `
                 <div style="text-align:center; padding:2rem;">
-                    <p style="color:#EF4444;">❌ ${esc(data.detail || 'Property not found')}</p>
+                    <p style="color:var(--danger);">❌ ${esc(data.detail || 'Property not found')}</p>
                     <button onclick="closePropertyModal()" class="btn btn-secondary" style="margin-top:1rem;">Close</button>
                 </div>
             `;
@@ -372,7 +372,7 @@ async function showPropertyDetails(propertyId) {
         console.error('Error loading property details:', error);
         content.innerHTML = `
             <div style="text-align:center; padding:2rem;">
-                <p style="color:#EF4444;">❌ Error loading property details: ${esc(error.message)}</p>
+                <p style="color:var(--danger);">❌ Error loading property details: ${esc(error.message)}</p>
                 <button onclick="closePropertyModal()" class="btn btn-secondary" style="margin-top:1rem;">Close</button>
             </div>
         `;
@@ -404,7 +404,7 @@ async function sendChatMessage(propertyId) {
     const userMsg = document.createElement('div');
     userMsg.style.cssText = 'text-align:right; margin:0.5rem 0;';
     userMsg.innerHTML = `
-        <span style="display:inline-block; background:#8B5CF6; color:white; padding:0.5rem 1rem; border-radius:12px; max-width:80%; word-wrap:break-word;">
+        <span style="display:inline-block; background:var(--accent); color:white; padding:0.5rem 1rem; border-radius:12px; max-width:80%; word-wrap:break-word;">
             ${esc(message)}
             <div style="font-size:0.6rem; color:rgba(255,255,255,0.7); margin-top:0.25rem;">
                 You • Sending...
@@ -433,7 +433,7 @@ async function sendChatMessage(propertyId) {
             const lastMsg = messagesContainer.lastChild;
             if (lastMsg) {
                 lastMsg.innerHTML = `
-                    <span style="display:inline-block; background:#8B5CF6; color:white; padding:0.5rem 1rem; border-radius:12px; max-width:80%; word-wrap:break-word;">
+                    <span style="display:inline-block; background:var(--accent); color:white; padding:0.5rem 1rem; border-radius:12px; max-width:80%; word-wrap:break-word;">
                         ${esc(message)}
                         <div style="font-size:0.6rem; color:rgba(255,255,255,0.7); margin-top:0.25rem;">
                             You • Sent ✓
@@ -447,9 +447,9 @@ async function sendChatMessage(propertyId) {
                 const agentMsg = document.createElement('div');
                 agentMsg.style.cssText = 'text-align:left; margin:0.5rem 0;';
                 agentMsg.innerHTML = `
-                    <div style="display:inline-block; background:white; color:#333; padding:0.5rem 1rem; border-radius:12px; max-width:80%; word-wrap:break-word; border:1px solid #e0e0e0;">
+                    <div style="display:inline-block; background:white; color:var(--ink); padding:0.5rem 1rem; border-radius:12px; max-width:80%; word-wrap:break-word; border:1px solid var(--border);">
                         ${esc(data.response)}
-                        <div style="font-size:0.6rem; color:#999; margin-top:0.25rem;">
+                        <div style="font-size:0.6rem; color:var(--muted-2); margin-top:0.25rem;">
                             System • Auto-response
                         </div>
                     </div>
@@ -471,7 +471,7 @@ async function sendChatMessage(propertyId) {
             const lastMsg = messagesContainer.lastChild;
             if (lastMsg) {
                 lastMsg.innerHTML = `
-                    <span style="display:inline-block; background:#EF4444; color:white; padding:0.5rem 1rem; border-radius:12px; max-width:80%; word-wrap:break-word;">
+                    <span style="display:inline-block; background:var(--danger); color:white; padding:0.5rem 1rem; border-radius:12px; max-width:80%; word-wrap:break-word;">
                         ${esc(message)}
                         <div style="font-size:0.6rem; color:rgba(255,255,255,0.7); margin-top:0.25rem;">
                             Failed to send ❌
@@ -515,7 +515,7 @@ async function escalateChat(propertyId) {
                 const escalationMsg = document.createElement('div');
                 escalationMsg.style.cssText = 'text-align:center; margin:0.5rem 0;';
                 escalationMsg.innerHTML = `
-                    <div style="display:inline-block; background:#FEF3C7; color:#92400E; padding:0.5rem 1rem; border-radius:12px; font-size:0.8rem; border:1px solid #F59E0B;">
+                    <div style="display:inline-block; background:var(--warning-tint); color:var(--warning-ink); padding:0.5rem 1rem; border-radius:12px; font-size:0.8rem; border:1px solid var(--warning);">
                         ⚠️ This conversation has been escalated to administrators.
                     </div>
                 `;
@@ -544,8 +544,8 @@ async function refreshChat(propertyId) {
     if (!messagesContainer) return;
     
     messagesContainer.innerHTML = `
-        <div style="text-align:center; color:#8B5CF6; padding:1rem 0;">
-            <div style="display:inline-block; width:20px; height:20px; border:2px solid #f3f3f3; border-top:2px solid #8B5CF6; border-radius:50%; animation:spin 0.8s linear infinite;"></div>
+        <div style="text-align:center; color:var(--accent); padding:1rem 0;">
+            <div style="display:inline-block; width:20px; height:20px; border:2px solid var(--accent-tint); border-top:2px solid var(--accent); border-radius:50%; animation:spin 0.8s linear infinite;"></div>
             Loading messages...
         </div>
     `;
@@ -564,9 +564,9 @@ async function refreshChat(propertyId) {
                 const msgTime = msg.created_at ? new Date(msg.created_at).toLocaleString() : '';
                 chatHtml += `
                     <div style="text-align:${esc(isOwn ? 'right' : 'left')}; margin:0.5rem 0;">
-                        <div style="display:inline-block; background:${esc(isOwn ? '#8B5CF6' : 'white')}; color:${esc(isOwn ? 'white' : '#333')}; padding:0.5rem 1rem; border-radius:12px; max-width:80%; word-wrap:break-word; ${esc(!isOwn ? 'border:1px solid #e0e0e0;' : '')}">
+                        <div style="display:inline-block; background:${esc(isOwn ? 'var(--accent)' : 'white')}; color:${esc(isOwn ? 'white' : 'var(--ink)')}; padding:0.5rem 1rem; border-radius:12px; max-width:80%; word-wrap:break-word; ${esc(!isOwn ? 'border:1px solid var(--border);' : '')}">
                             ${esc(msg.message)}
-                            <div style="font-size:0.6rem; color:${esc(isOwn ? 'rgba(255,255,255,0.7)' : '#999')}; margin-top:0.25rem;">
+                            <div style="font-size:0.6rem; color:${esc(isOwn ? 'rgba(255,255,255,0.7)' : 'var(--muted-2)')}; margin-top:0.25rem;">
                                 ${esc(msg.sender_name || msg.sender_id)} • ${esc(msgTime)}
                                 ${esc(msg.escalated ? ' ⚠️ Escalated' : '')}
                             </div>
@@ -579,7 +579,7 @@ async function refreshChat(propertyId) {
                 messagesContainer.innerHTML = chatHtml;
             } else {
                 messagesContainer.innerHTML = `
-                    <div style="text-align:center; color:#999; font-size:0.9rem; padding:1rem 0;">
+                    <div style="text-align:center; color:var(--muted-2); font-size:0.9rem; padding:1rem 0;">
                         No messages yet. Start a conversation with the agent.
                     </div>
                 `;
@@ -601,7 +601,7 @@ async function refreshChat(propertyId) {
     } catch (error) {
         console.error('Error refreshing chat:', error);
         messagesContainer.innerHTML = `
-            <div style="text-align:center; color:#EF4444; padding:1rem 0;">
+            <div style="text-align:center; color:var(--danger); padding:1rem 0;">
                 ❌ Error loading messages
             </div>
         `;
@@ -646,7 +646,7 @@ function initializePaymentWithPaystack(email, amount, userId) {
     if (payButton) {
         showButtonSpinner(payButton);
     }
-    resultDiv.innerHTML = '<div style="color:#8B5CF6;">⏳ Initializing payment...</div>';
+    resultDiv.innerHTML = '<div style="color:var(--accent);">⏳ Initializing payment...</div>';
     
     var paymentAmount = parseFloat(amount) || 0;
     if (paymentAmount <= 0) {
@@ -664,15 +664,15 @@ function initializePaymentWithPaystack(email, amount, userId) {
     setTimeout(function() {
         var paymentRef = 'PAY-' + Date.now();
         resultDiv.innerHTML = `
-            <div class="alert alert-success" style="background:#D1FAE5; padding:1rem; border-radius:8px;">
+            <div class="alert alert-success" style="background:var(--success-tint); padding:1rem; border-radius:8px;">
                 <strong>💰 Payment Initiated</strong>
                 <p>Amount: ₦${esc(paymentAmount.toFixed(2))}</p>
                 <p>Reference: ${esc(paymentRef)}</p>
-                <p style="font-size:0.9rem; color:#666; margin-top:0.5rem;">
+                <p style="font-size:0.9rem; color:var(--muted); margin-top:0.5rem;">
                     In production, this would redirect to Paystack payment page.
                 </p>
                 <button onclick="confirmPaymentMade('${escJs(paymentRef)}')" 
-                        class="btn btn-primary" style="background:#10B981; margin-top:0.5rem;">
+                        class="btn btn-primary" style="background:var(--success); margin-top:0.5rem;">
                     ✅ Confirm Payment (Simulated)
                 </button>
             </div>
@@ -699,7 +699,7 @@ async function confirmPaymentMade(paymentRef) {
     if (confirmButton) {
         showButtonSpinner(confirmButton);
     }
-    resultDiv.innerHTML = '<div style="color:#8B5CF6;">⏳ Confirming payment...</div>';
+    resultDiv.innerHTML = '<div style="color:var(--accent);">⏳ Confirming payment...</div>';
     
     try {
         const response = await fetch('/api/admin/confirm_payment_made', {
@@ -758,7 +758,7 @@ async function loadPendingConfirmations() {
             });
             
             if (pendingPayments.length === 0) {
-                container.innerHTML = '<p style="color:#666;">No pending payment confirmations at this time.</p>';
+                container.innerHTML = '<p style="color:var(--muted);">No pending payment confirmations at this time.</p>';
                 return;
             }
             
@@ -766,21 +766,21 @@ async function loadPendingConfirmations() {
             for (var i = 0; i < pendingPayments.length; i++) {
                 var user = pendingPayments[i];
                 html += `
-                    <div style="border:1px solid #eee; padding:1rem; border-radius:8px; margin-bottom:0.5rem;">
+                    <div style="border:1px solid var(--border); padding:1rem; border-radius:8px; margin-bottom:0.5rem;">
                         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap;">
                             <div>
-                                <strong style="color:#8B5CF6;">${esc(user.user_id)}</strong>
+                                <strong style="color:var(--accent);">${esc(user.user_id)}</strong>
                                 <span style="margin-left:0.75rem;">${esc(user.first_name)} ${esc(user.last_name)}</span>
                                 <br>
-                                <small style="color:#666;">
+                                <small style="color:var(--muted);">
                                     Rent: ₦${esc(user.rent_amount || 0)} | 
                                     ${esc(user.rental_start_date)} to ${esc(user.rental_end_date)}
                                 </small>
-                                ${user.payment_reference ? `<br><small style="color:#8B5CF6;">Payment Ref: ${esc(user.payment_reference)}</small>` : ''}
+                                ${user.payment_reference ? `<br><small style="color:var(--accent);">Payment Ref: ${esc(user.payment_reference)}</small>` : ''}
                             </div>
                             <div style="display:flex; gap:0.5rem; margin-top:0.5rem;">
                                 <button onclick="verifyPaymentAndActivate('${escJs(user.user_id)}')" 
-                                        class="btn btn-primary" style="background:#10B981;">
+                                        class="btn btn-primary" style="background:var(--success);">
                                     ✅ Verify & Activate
                                 </button>
                             </div>
@@ -793,7 +793,7 @@ async function loadPendingConfirmations() {
         }
     } catch (error) {
         console.error('Error loading pending confirmations:', error);
-        container.innerHTML = '<p style="color:#EF4444;">Error loading pending confirmations</p>';
+        container.innerHTML = '<p style="color:var(--danger);">Error loading pending confirmations</p>';
     }
 }
 
@@ -814,7 +814,7 @@ async function verifyPaymentAndActivate(userId) {
     if (confirmButton) {
         showButtonSpinner(confirmButton);
     }
-    container.innerHTML = '<div style="color:#8B5CF6;">⏳ Processing activation...</div>';
+    container.innerHTML = '<div style="color:var(--accent);">⏳ Processing activation...</div>';
     
     try {
         var response = await fetch('/api/admin/verify_payment_and_activate', {
@@ -861,7 +861,7 @@ async function loadAgreementDetails() {
     
     var agreementId = XT.agreementId;
     if (!agreementId) {
-        container.innerHTML = '<p style="color:#999;">No agreement found.</p>';
+        container.innerHTML = '<p style="color:var(--muted-2);">No agreement found.</p>';
         return;
     }
     
@@ -886,15 +886,15 @@ async function loadAgreementDetails() {
                     <div><strong>End Date:</strong> ${esc(agreement.end_date)}</div>
                     <div style="grid-column: span 2; margin-top:0.5rem;">
                         <strong>Terms & Conditions:</strong>
-                        <p style="background:white; padding:0.5rem; border-radius:4px; border:1px solid #eee; margin-top:0.25rem;">
+                        <p style="background:white; padding:0.5rem; border-radius:4px; border:1px solid var(--border); margin-top:0.25rem;">
                             ${esc(agreement.terms || 'Standard tenancy terms apply.')}
                         </p>
                     </div>
                     <div style="grid-column: span 2; margin-top:0.5rem;">
                         <strong>Status:</strong>
                         <span style="
-                            background: ${esc(agreement.status === 'pending' ? '#FEF3C7' : agreement.status === 'signed' ? '#D1FAE5' : '#FEE2E2')};
-                            color: ${esc(agreement.status === 'pending' ? '#92400E' : agreement.status === 'signed' ? '#065F46' : '#991B1B')};
+                            background: ${esc(agreement.status === 'pending' ? 'var(--warning-tint)' : agreement.status === 'signed' ? 'var(--success-tint)' : 'var(--danger-tint)')};
+                            color: ${esc(agreement.status === 'pending' ? 'var(--warning-ink)' : agreement.status === 'signed' ? 'var(--success-ink)' : 'var(--danger-ink)')};
                             padding:0.25rem 0.75rem; border-radius:12px; font-size:0.8rem;
                         ">
                             ${esc(agreement.status.charAt(0).toUpperCase() + agreement.status.slice(1))}
@@ -919,7 +919,7 @@ async function loadAgreementDetails() {
         }
     } catch (error) {
         console.error('Error loading agreement:', error);
-        container.innerHTML = '<p style="color:#EF4444;">Error loading agreement details</p>';
+        container.innerHTML = '<p style="color:var(--danger);">Error loading agreement details</p>';
     }
 }
 
@@ -937,7 +937,7 @@ async function signAgreement() {
     if (signButton) {
         showButtonSpinner(signButton);
     }
-    statusDiv.innerHTML = '<div style="color:#8B5CF6;">⏳ Processing your signature...</div>';
+    statusDiv.innerHTML = '<div style="color:var(--accent);">⏳ Processing your signature...</div>';
     
     try {
         var response = await fetch('/api/agreements/sign_agreement', {
@@ -980,7 +980,7 @@ function initializePayment() {
     if (payButton) {
         showButtonSpinner(payButton);
     }
-    resultDiv.innerHTML = '<div style="color:#8B5CF6;">⏳ Initializing payment...</div>';
+    resultDiv.innerHTML = '<div style="color:var(--accent);">⏳ Initializing payment...</div>';
     
     var amountElement = document.getElementById('paymentAmount');
     var amount = 15000;
@@ -998,8 +998,8 @@ function initializePayment() {
                 Amount: ₦${esc(amount)}<br>
                 Reference: PAY-${esc(Date.now())}
                 <br><br>
-                <p style="font-size:0.9rem; color:#666;">Your payment has been submitted. The administrator will confirm it.</p>
-                <button onclick="confirmPaymentAfterSign()" class="btn btn-primary" style="background:#10B981; margin-top:0.5rem;">
+                <p style="font-size:0.9rem; color:var(--muted);">Your payment has been submitted. The administrator will confirm it.</p>
+                <button onclick="confirmPaymentAfterSign()" class="btn btn-primary" style="background:var(--success); margin-top:0.5rem;">
                     ✅ Confirm Payment (Tenant)
                 </button>
             </div>
@@ -1023,7 +1023,7 @@ async function confirmPaymentAfterSign() {
     if (confirmButton) {
         showButtonSpinner(confirmButton);
     }
-    resultDiv.innerHTML = '<div style="color:#8B5CF6;">⏳ Confirming payment...</div>';
+    resultDiv.innerHTML = '<div style="color:var(--accent);">⏳ Confirming payment...</div>';
     
     try {
         var response = await fetch('/api/admin/notify_payment_made', {
@@ -1075,7 +1075,7 @@ async function confirmPaymentAndActivate(agreementId) {
     if (confirmButton) {
         showButtonSpinner(confirmButton);
     }
-    container.innerHTML = '<div style="color:#8B5CF6;">⏳ Processing activation...</div>';
+    container.innerHTML = '<div style="color:var(--accent);">⏳ Processing activation...</div>';
     
     try {
         var response = await fetch('/api/admin/confirm_payment_and_activate', {
@@ -1145,7 +1145,7 @@ async function loadUsers() {
                 }
                 if (userCountDiv) {
                     userCountDiv.textContent = '✅ ' + data.users.length + ' regular users available';
-                    userCountDiv.style.color = '#10B981';
+                    userCountDiv.style.color = 'var(--success)';
                 }
             } else {
                 var option = document.createElement('option');
@@ -1154,7 +1154,7 @@ async function loadUsers() {
                 select.appendChild(option);
                 if (userCountDiv) {
                     userCountDiv.textContent = 'ℹ️ No regular users available for assignment';
-                    userCountDiv.style.color = '#F59E0B';
+                    userCountDiv.style.color = 'var(--warning)';
                 }
             }
         } else {
@@ -1162,7 +1162,7 @@ async function loadUsers() {
             select.innerHTML = '<option value="">Error loading users</option>';
             if (userCountDiv) {
                 userCountDiv.textContent = '❌ Error loading users';
-                userCountDiv.style.color = '#EF4444';
+                userCountDiv.style.color = 'var(--danger)';
             }
         }
     } catch (error) {
@@ -1170,7 +1170,7 @@ async function loadUsers() {
         select.innerHTML = '<option value="">Error loading users</option>';
         if (userCountDiv) {
             userCountDiv.textContent = '❌ ' + error.message;
-            userCountDiv.style.color = '#EF4444';
+            userCountDiv.style.color = 'var(--danger)';
         }
     }
 }
@@ -1229,7 +1229,7 @@ async function submitTenantRequest() {
     if (submitButton) {
         showButtonSpinner(submitButton);
     }
-    resultDiv.innerHTML = '<div style="color:#8B5CF6;">⏳ Submitting request...</div>';
+    resultDiv.innerHTML = '<div style="color:var(--accent);">⏳ Submitting request...</div>';
     
     try {
         var requestBody = {
@@ -1291,8 +1291,8 @@ document.addEventListener('DOMContentLoaded', function() {
     if (grid) {
         grid.innerHTML = `
             <div style="text-align:center; padding:2rem; background:white; border-radius:8px; box-shadow:0 2px 8px rgba(0,0,0,0.1);">
-                <p style="color:#666;">As a tenant, you cannot view or request other properties.</p>
-                <p style="color:#999; font-size:0.9rem;">Contact your property manager for any inquiries.</p>
+                <p style="color:var(--muted);">As a tenant, you cannot view or request other properties.</p>
+                <p style="color:var(--muted-2); font-size:0.9rem;">Contact your property manager for any inquiries.</p>
             </div>
         `;
     }
@@ -1356,9 +1356,9 @@ async function loadPropertyChats(propertyId) {
                 const msgDiv = document.createElement('div');
                 msgDiv.style.cssText = `text-align:${isOwn ? 'right' : 'left'}; margin:0.5rem 0;`;
                 msgDiv.innerHTML = `
-                    <span style="display:inline-block; background:${esc(isOwn ? '#8B5CF6' : 'white')}; color:${esc(isOwn ? 'white' : '#333')}; padding:0.5rem 1rem; border-radius:12px; max-width:80%; word-wrap:break-word; ${esc(!isOwn ? 'border:1px solid #e0e0e0;' : '')}">
+                    <span style="display:inline-block; background:${esc(isOwn ? 'var(--accent)' : 'white')}; color:${esc(isOwn ? 'white' : 'var(--ink)')}; padding:0.5rem 1rem; border-radius:12px; max-width:80%; word-wrap:break-word; ${esc(!isOwn ? 'border:1px solid var(--border);' : '')}">
                         ${esc(msg.message)}
-                        <div style="font-size:0.6rem; color:${esc(isOwn ? 'rgba(255,255,255,0.7)' : '#999')}; margin-top:0.25rem;">
+                        <div style="font-size:0.6rem; color:${esc(isOwn ? 'rgba(255,255,255,0.7)' : 'var(--muted-2)')}; margin-top:0.25rem;">
                             ${esc(new Date(msg.created_at).toLocaleString())}
                         </div>
                     </span>
@@ -1368,7 +1368,7 @@ async function loadPropertyChats(propertyId) {
             messagesContainer.scrollTop = messagesContainer.scrollHeight;
         } else {
             messagesContainer.innerHTML = `
-                <div style="text-align:center; color:#999; font-size:0.9rem; padding:1rem 0;">
+                <div style="text-align:center; color:var(--muted-2); font-size:0.9rem; padding:1rem 0;">
                     No messages yet. Start a conversation with the agent.
                 </div>
             `;
@@ -1401,19 +1401,19 @@ async function loadPaymentStatus() {
             const canUpgrade = permissions.can_upgrade || (isFree && ['Super Administrator', 'Administrator', 'Sub-Administrator'].includes(userCategory));
             
             let html = `
-                <div style="border:1px solid ${esc(isFree ? '#F59E0B' : '#10B981')}; padding:1rem; border-radius:8px; background:${esc(isFree ? '#FFFBEB' : '#F0FDF4')};">
+                <div style="border:1px solid ${esc(isFree ? 'var(--warning)' : 'var(--success)')}; padding:1rem; border-radius:8px; background:${esc(isFree ? 'var(--warning-tint)' : '#F0FDF4')};">
                     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap;">
                         <div>
-                            <span style="font-weight:bold; font-size:1.1rem; color:${esc(isFree ? '#92400E' : '#065F46')};">
+                            <span style="font-weight:bold; font-size:1.1rem; color:${esc(isFree ? 'var(--warning-ink)' : 'var(--success-ink)')};">
                                 ${esc(isFree ? '🆓 Free Plan' : '💎 Paid Plan')}
                             </span>
-                            <p style="margin-top:0.25rem; color:#666; font-size:0.9rem;">
+                            <p style="margin-top:0.25rem; color:var(--muted); font-size:0.9rem;">
                                 ${esc(data.message)}
                             </p>
                         </div>
                         ${canUpgrade ? `
                             <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
-                                <button onclick="showUpgradePrompt()" class="btn btn-primary" style="background:#8B5CF6;">
+                                <button onclick="showUpgradePrompt()" class="btn btn-primary" style="background:var(--accent);">
                                     ⬆️ Upgrade Plan
                                 </button>
                             </div>
@@ -1421,26 +1421,26 @@ async function loadPaymentStatus() {
                     </div>
                     <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap:0.5rem; margin-top:1rem; padding-top:0.5rem; border-top:1px solid ${esc(isFree ? '#FDE68A' : '#A7F3D0')};">
                         <div>
-                            <div style="font-size:0.8rem; color:#666;">Buildings</div>
-                            <div style="font-weight:bold; color:${esc(usage.buildings >= usage.max_buildings ? '#EF4444' : '#10B981')};">
+                            <div style="font-size:0.8rem; color:var(--muted);">Buildings</div>
+                            <div style="font-weight:bold; color:${esc(usage.buildings >= usage.max_buildings ? 'var(--danger)' : 'var(--success)')};">
                                 ${esc(usage.buildings)} / ${esc(usage.max_buildings)}
                             </div>
                         </div>
                         <div>
-                            <div style="font-size:0.8rem; color:#666;">Properties</div>
-                            <div style="font-weight:bold; color:${esc(usage.properties >= usage.max_properties ? '#EF4444' : '#10B981')};">
+                            <div style="font-size:0.8rem; color:var(--muted);">Properties</div>
+                            <div style="font-weight:bold; color:${esc(usage.properties >= usage.max_properties ? 'var(--danger)' : 'var(--success)')};">
                                 ${esc(usage.properties)} / ${esc(usage.max_properties)}
                             </div>
                         </div>
                         <div>
-                            <div style="font-size:0.8rem; color:#666;">Tenants</div>
-                            <div style="font-weight:bold; color:${esc(usage.tenants >= usage.max_tenants ? '#EF4444' : '#10B981')};">
+                            <div style="font-size:0.8rem; color:var(--muted);">Tenants</div>
+                            <div style="font-weight:bold; color:${esc(usage.tenants >= usage.max_tenants ? 'var(--danger)' : 'var(--success)')};">
                                 ${esc(usage.tenants)} / ${esc(usage.max_tenants)}
                             </div>
                         </div>
                         <div>
-                            <div style="font-size:0.8rem; color:#666;">Status</div>
-                            <div style="font-weight:bold; color:${esc(isFree ? '#F59E0B' : '#10B981')};">
+                            <div style="font-size:0.8rem; color:var(--muted);">Status</div>
+                            <div style="font-weight:bold; color:${esc(isFree ? 'var(--warning)' : 'var(--success)')};">
                                 ${esc(isFree ? '⚠️ Limited' : '✅ Unlimited')}
                             </div>
                         </div>
@@ -1449,11 +1449,11 @@ async function loadPaymentStatus() {
             `;
             container.innerHTML = html;
         } else {
-            container.innerHTML = '<p style="color:#EF4444;">Error loading plan information</p>';
+            container.innerHTML = '<p style="color:var(--danger);">Error loading plan information</p>';
         }
     } catch (error) {
         console.error('Error loading payment status:', error);
-        container.innerHTML = '<p style="color:#EF4444;">Error loading plan information</p>';
+        container.innerHTML = '<p style="color:var(--danger);">Error loading plan information</p>';
     }
 }
 
@@ -1493,18 +1493,18 @@ async function showUpgradePrompt() {
         for (const [key, plan] of Object.entries(plans)) {
             if (key === 'free') continue;
             plansHtml += `
-                <div style="border:2px solid #e0e0e0; border-radius:8px; padding:1.5rem; text-align:center; flex:1; min-width:200px; background:white;">
-                    <h4 style="color:#8B5CF6;">${esc(plan.name)}</h4>
-                    <div style="font-size:2rem; font-weight:bold; color:#8B5CF6; margin:0.5rem 0;">
+                <div style="border:2px solid var(--border); border-radius:8px; padding:1.5rem; text-align:center; flex:1; min-width:200px; background:white;">
+                    <h4 style="color:var(--accent);">${esc(plan.name)}</h4>
+                    <div style="font-size:2rem; font-weight:bold; color:var(--accent); margin:0.5rem 0;">
                         ${esc(plan.price_display)}
                     </div>
                     <ul style="list-style:none; padding:0; text-align:left; margin:1rem 0;">
                         ${plan.features.map(f => `<li style="padding:0.25rem 0; display:flex; align-items:center; gap:0.5rem;">✅ ${esc(f)}</li>`).join('')}
                     </ul>
-                    ${plan.savings ? `<div style="color:#10B981; font-size:0.9rem; margin-bottom:0.5rem;">${esc(plan.savings)}</div>` : ''}
+                    ${plan.savings ? `<div style="color:var(--success); font-size:0.9rem; margin-bottom:0.5rem;">${esc(plan.savings)}</div>` : ''}
                     <button onclick="upgradePlanWithPaystack('${escJs(key)}')" 
                             class="btn btn-primary upgrade-plan-btn" 
-                            style="background:#8B5CF6; width:100%;">
+                            style="background:var(--accent); width:100%;">
                         Choose ${esc(plan.name)}
                     </button>
                 </div>
@@ -1513,8 +1513,8 @@ async function showUpgradePrompt() {
         
         // Add a cancel button and show the plans
         const upgradeHtml = `
-            <div style="margin-top:1rem; padding:1rem; border:2px solid #8B5CF6; border-radius:8px; background:#f5f3ff;" class="upgrade-prompt">
-                <h4 style="color:#8B5CF6;">⬆️ Upgrade Your Plan</h4>
+            <div style="margin-top:1rem; padding:1rem; border:2px solid var(--accent); border-radius:8px; background:var(--accent-tint);" class="upgrade-prompt">
+                <h4 style="color:var(--accent);">Upgrade Your Plan</h4>
                 <p>Choose a plan to unlock unlimited features:</p>
                 <div style="display:flex; gap:1rem; flex-wrap:wrap; margin-top:1rem;">
                     ${plansHtml}
@@ -1549,7 +1549,7 @@ async function simulateUpgrade() {
     const resultDiv = document.getElementById('upgradeResult');
     if (!resultDiv) return;
     
-    resultDiv.innerHTML = '<div style="color:#8B5CF6;">⏳ Processing upgrade...</div>';
+    resultDiv.innerHTML = '<div style="color:var(--accent);">⏳ Processing upgrade...</div>';
     
     try {
         const response = await fetch('/api/admin/upgrade_user_plan', {
@@ -1602,7 +1602,7 @@ async function requestRoleUpgrade() {
     if (submitButton) {
         showButtonSpinner(submitButton);
     }
-    resultDiv.innerHTML = '<div style="color:#8B5CF6;">⏳ Submitting request...</div>';
+    resultDiv.innerHTML = '<div style="color:var(--accent);">⏳ Submitting request...</div>';
     
     try {
         const response = await fetch('/api/admin/request_role_upgrade', {
@@ -1673,36 +1673,36 @@ async function loadRoleUpgradeRequests() {
                 }
                 
                 html += `
-                    <div style="border:1px solid #eee; padding:1rem; border-radius:8px; margin-bottom:0.75rem;">
+                    <div style="border:1px solid var(--border); padding:1rem; border-radius:8px; margin-bottom:0.75rem;">
                         <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap;">
                             <div>
-                                <strong style="color:#8B5CF6;">${esc(req.user_id)}</strong>
+                                <strong style="color:var(--accent);">${esc(req.user_id)}</strong>
                                 <span style="margin-left:0.75rem;">${esc(req.first_name)} ${esc(req.last_name)}</span>
                                 <br>
-                                <small style="color:#666;">
+                                <small style="color:var(--muted);">
                                     Email: ${esc(req.email)} | Requested: <strong>${esc(req.requested_role)}</strong>
                                 </small>
                                 <br>
-                                <small style="color:#999;">
+                                <small style="color:var(--muted-2);">
                                     Approver: ${esc(req.approver_name || 'Not assigned')} | 
                                     Reason: ${esc(req.reason || 'No reason provided')}
                                 </small>
                                 <br>
-                                <small style="color:#999; font-size:0.7rem;">
+                                <small style="color:var(--muted-2); font-size:0.7rem;">
                                     Submitted: ${esc(new Date(req.requested_at).toLocaleString())}
                                 </small>
                                 <br>
-                                <small style="color:#888; font-size:0.7rem;">
+                                <small style="color:var(--muted-2); font-size:0.7rem;">
                                     ${esc(approverNeeded)}
                                 </small>
                             </div>
                             <div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.5rem;">
                                 <button onclick="processRoleUpgrade('${escJs(req.user_id)}', 'approve', '${escJs(req.requested_role)}')" 
-                                        class="btn btn-primary" style="background:#10B981; font-size:0.85rem;">
+                                        class="btn btn-primary" style="background:var(--success); font-size:0.85rem;">
                                     ✅ Approve
                                 </button>
                                 <button onclick="processRoleUpgradeWithReason('${escJs(req.user_id)}', 'reject')" 
-                                        class="btn btn-primary" style="background:#EF4444; font-size:0.85rem;">
+                                        class="btn btn-primary" style="background:var(--danger); font-size:0.85rem;">
                                     ❌ Reject
                                 </button>
                             </div>
@@ -1715,8 +1715,8 @@ async function loadRoleUpgradeRequests() {
             container.innerHTML = html;
         } else {
             container.innerHTML = `
-                <div style="text-align:center; padding:2rem; background:#f8f9fa; border-radius:8px;">
-                    <p style="color:#666;">No pending role upgrade requests.</p>
+                <div style="text-align:center; padding:2rem; background:var(--surface-2); border-radius:8px;">
+                    <p style="color:var(--muted);">No pending role upgrade requests.</p>
                 </div>
             `;
         }
@@ -1757,7 +1757,7 @@ async function processRoleUpgrade(userId, action, requestedRole) {
     if (confirmButton) {
         showButtonSpinner(confirmButton);
     }
-    resultDiv.innerHTML = '<div style="color:#8B5CF6;">⏳ Processing...</div>';
+    resultDiv.innerHTML = '<div style="color:var(--accent);">⏳ Processing...</div>';
     
     try {
         const body = {
@@ -2036,9 +2036,9 @@ async function showUpgradeOptions() {
     
     // Show role upgrade options
     resultDiv.innerHTML = `
-        <div style="border:2px solid #8B5CF6; padding:1.5rem; border-radius:8px; background:#f5f3ff; margin-top:1rem;">
-            <h4 style="color:#8B5CF6;">⬆️ Request Role Upgrade</h4>
-            <p style="color:#666; font-size:0.9rem;">Request to be upgraded to a higher role with more permissions.</p>
+        <div style="border:2px solid var(--accent); padding:1.5rem; border-radius:8px; background:var(--accent-tint); margin-top:1rem;">
+            <h4 style="color:var(--accent);">Request Role Upgrade</h4>
+            <p style="color:var(--muted); font-size:0.9rem;">Request to be upgraded to a higher role with more permissions.</p>
             
             <div style="display:grid; grid-template-columns: 1fr 1fr; gap:1rem; margin-top:1rem;">
                 <div>
@@ -2119,7 +2119,7 @@ async function submitRoleUpgradeRequest() {
     if (submitButton) {
         showButtonSpinner(submitButton);
     }
-    resultDiv.innerHTML = '<div style="color:#8B5CF6;">⏳ Submitting request...</div>';
+    resultDiv.innerHTML = '<div style="color:var(--accent);">⏳ Submitting request...</div>';
     
     try {
         const response = await fetch('/api/admin/request_role_upgrade', {
@@ -2206,8 +2206,8 @@ async function loadDashboardComplaints() {
             
             if (data.complaints.length === 0) {
                 container.innerHTML = `
-                    <div style="text-align:center; padding:2rem; background:#f8f9fa; border-radius:8px;">
-                        <p style="color:#666;">No complaints to display.</p>
+                    <div style="text-align:center; padding:2rem; background:var(--surface-2); border-radius:8px;">
+                        <p style="color:var(--muted);">No complaints to display.</p>
                     </div>
                 `;
                 return;
@@ -2220,12 +2220,12 @@ async function loadDashboardComplaints() {
             
             recentComplaints.forEach(complaint => {
                 const statusColors = {
-                    'unattended': '#F59E0B',
-                    'contacted': '#8B5CF6',
-                    'in_progress': '#3B82F6',
-                    'completed': '#10B981',
-                    'resolved': '#10B981',
-                    'not_resolved': '#EF4444'
+                    'unattended': 'var(--warning)',
+                    'contacted': 'var(--accent)',
+                    'in_progress': 'var(--info)',
+                    'completed': 'var(--success)',
+                    'resolved': 'var(--success)',
+                    'not_resolved': 'var(--danger)'
                 };
                 const statusLabels = {
                     'unattended': '⏳ Unattended',
@@ -2242,37 +2242,37 @@ async function loadDashboardComplaints() {
                     'emergency': '🚨 Emergency'
                 };
                 
-                const statusColor = statusColors[complaint.status] || '#999';
+                const statusColor = statusColors[complaint.status] || 'var(--muted-2)';
                 const statusLabel = statusLabels[complaint.status] || complaint.status;
                 const priorityLabel = priorityLabels[complaint.priority] || complaint.priority;
                 
                 let resolutionStatus = '';
                 if (complaint.status === 'completed' && complaint.resolved === null) {
-                    resolutionStatus = '<span style="color:#F59E0B; font-size:0.8rem;">⏳ Awaiting tenant confirmation</span>';
+                    resolutionStatus = '<span style="color:var(--warning); font-size:0.8rem;">⏳ Awaiting tenant confirmation</span>';
                 } else if (complaint.resolved === true) {
-                    resolutionStatus = '<span style="color:#10B981; font-size:0.8rem;">✅ Tenant confirmed resolved</span>';
+                    resolutionStatus = '<span style="color:var(--success); font-size:0.8rem;">✅ Tenant confirmed resolved</span>';
                 } else if (complaint.resolved === false) {
-                    resolutionStatus = '<span style="color:#EF4444; font-size:0.8rem;">❌ Tenant said not resolved</span>';
+                    resolutionStatus = '<span style="color:var(--danger); font-size:0.8rem;">❌ Tenant said not resolved</span>';
                 }
                 
                 let escalationIndicator = '';
                 if (complaint.escalated) {
-                    escalationIndicator = `<span style="display:inline-block; background:#EF4444; color:white; padding:0.1rem 0.5rem; border-radius:4px; font-size:0.6rem; margin-left:0.5rem;">⚠️ Escalated</span>`;
+                    escalationIndicator = `<span style="display:inline-block; background:var(--danger); color:white; padding:0.1rem 0.5rem; border-radius:4px; font-size:0.6rem; margin-left:0.5rem;">⚠️ Escalated</span>`;
                 }
                 
                 html += `
-                    <div style="border:1px solid #eee; padding:1rem 1.5rem; border-radius:8px; margin-bottom:0.75rem; border-left:4px solid ${esc(statusColor)};">
+                    <div style="border:1px solid var(--border); padding:1rem 1.5rem; border-radius:8px; margin-bottom:0.75rem; border-left:4px solid ${esc(statusColor)};">
                         <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap;">
                             <div>
-                                <strong style="color:#8B5CF6;">${esc(complaint.subject)}</strong>
+                                <strong style="color:var(--accent);">${esc(complaint.subject)}</strong>
                                 ${escalationIndicator}
                                 <br>
-                                <small style="color:#666;">
+                                <small style="color:var(--muted);">
                                     From: ${esc(complaint.tenant_name || complaint.tenant_id)} | 
                                     Priority: ${esc(priorityLabel)}
                                 </small>
                                 <br>
-                                <small style="color:#999;">
+                                <small style="color:var(--muted-2);">
                                     ${esc(new Date(complaint.created_at).toLocaleString())}
                                     ${complaint.updated_at ? `| Updated: ${esc(new Date(complaint.updated_at).toLocaleString())}` : ''}
                                 </small>
@@ -2282,10 +2282,10 @@ async function loadDashboardComplaints() {
                                     ${esc(statusLabel)}
                                 </span>
                                 ${resolutionStatus ? `<br>${resolutionStatus}` : ''}
-                                ${complaint.cost > 0 ? `<br><span style="font-size:0.8rem; color:#8B5CF6;">💰 ₦${esc(complaint.cost)}</span>` : ''}
+                                ${complaint.cost > 0 ? `<br><span style="font-size:0.8rem; color:var(--accent);">💰 ₦${esc(complaint.cost)}</span>` : ''}
                             </div>
                         </div>
-                        <div style="margin-top:0.5rem; color:#4B5563; font-size:0.9rem;">
+                        <div style="margin-top:0.5rem; color:var(--ink-2); font-size:0.9rem;">
                             ${esc(complaint.description.substring(0, 100))}${esc(complaint.description.length > 100 ? '...' : '')}
                         </div>
                         <div style="margin-top:0.5rem; display:flex; gap:0.5rem; flex-wrap:wrap;">
@@ -2301,7 +2301,7 @@ async function loadDashboardComplaints() {
             if (data.complaints.length > 5) {
                 html += `
                     <div style="text-align:center; margin-top:0.5rem;">
-                        <a href="/complaints" class="btn btn-primary" style="background:#8B5CF6; text-decoration:none;">
+                        <a href="/complaints" class="btn btn-primary" style="background:var(--accent); text-decoration:none;">
                             View All ${esc(data.complaints.length)} Complaints →
                         </a>
                     </div>
@@ -2312,8 +2312,8 @@ async function loadDashboardComplaints() {
             container.innerHTML = html;
         } else {
             container.innerHTML = `
-                <div style="text-align:center; padding:2rem; background:#f8f9fa; border-radius:8px;">
-                    <p style="color:#EF4444;">❌ ${esc(data.detail || 'Failed to load complaints')}</p>
+                <div style="text-align:center; padding:2rem; background:var(--surface-2); border-radius:8px;">
+                    <p style="color:var(--danger);">❌ ${esc(data.detail || 'Failed to load complaints')}</p>
                     <button onclick="loadDashboardComplaints()" class="btn btn-primary" style="margin-top:0.5rem;">🔄 Retry</button>
                 </div>
             `;
@@ -2321,8 +2321,8 @@ async function loadDashboardComplaints() {
     } catch (error) {
         console.error('Error loading complaints:', error);
         container.innerHTML = `
-            <div style="text-align:center; padding:2rem; background:#f8f9fa; border-radius:8px;">
-                <p style="color:#EF4444;">❌ Error loading complaints: ${esc(error.message)}</p>
+            <div style="text-align:center; padding:2rem; background:var(--surface-2); border-radius:8px;">
+                <p style="color:var(--danger);">❌ Error loading complaints: ${esc(error.message)}</p>
                 <button onclick="loadDashboardComplaints()" class="btn btn-primary" style="margin-top:0.5rem;">🔄 Retry</button>
             </div>
         `;

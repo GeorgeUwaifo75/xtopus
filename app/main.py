@@ -93,6 +93,41 @@ def _asset_version() -> str:
 templates.env.globals["asset_v"] = _asset_version()
 
 
+def _nicedate(value, with_time=False):
+    """'2026-12-08T20:32:59.17' -> '8 Dec 2026' (or '8 Dec 2026, 20:32')."""
+    if not value:
+        return "—"
+    try:
+        from datetime import datetime as _dt
+        d = _dt.fromisoformat(str(value).replace("Z", ""))
+        text = f"{d.day} {d.strftime('%b %Y')}"
+        return f"{text}, {d.strftime('%H:%M')}" if with_time else text
+    except (ValueError, TypeError):
+        return str(value)
+
+
+def _naira(value):
+    """250000.0 -> '₦250,000'; keeps kobo only when there are any."""
+    try:
+        amount = float(value or 0)
+    except (TypeError, ValueError):
+        return "₦0"
+    return f"₦{amount:,.0f}" if amount == int(amount) else f"₦{amount:,.2f}"
+
+
+def _days_until(value):
+    try:
+        from datetime import date as _date, datetime as _dt
+        return (_dt.fromisoformat(str(value)[:10]).date() - _date.today()).days
+    except (ValueError, TypeError):
+        return None
+
+
+templates.env.filters["nicedate"] = _nicedate
+templates.env.filters["naira"] = _naira
+templates.env.filters["days_until"] = _days_until
+
+
 # Compress responses: the dashboard HTML/JSON shrinks by ~85%.
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 
