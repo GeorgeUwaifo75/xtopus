@@ -1,17 +1,11 @@
 from fastapi import FastAPI, Request, Depends
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from fastapi.middleware.cors import CORSMiddleware
 import os
 from pathlib import Path
 import logging
-
-# After importing routers, start the escalation checker
-from routers.complaints import start_escalation_checker
-
-# Start the escalation checker
-start_escalation_checker()
 
 # Setup logging
 logging.basicConfig(level=logging.INFO)
@@ -22,26 +16,47 @@ BASE_DIR = Path(__file__).parent.parent
 STATIC_DIR = BASE_DIR / "static"
 TEMPLATES_DIR = BASE_DIR / "templates"
 
-# Import routers
+# Import routers (the empty placeholder routers users/agents/tenants/buildings
+# were unauthenticated stubs and are no longer mounted)
 from routers import (
-    auth, users, agents, agreements, buildings, 
-    chat, complaints, payments, properties, tenants, admin
+    auth, agreements, chat, complaints, payments, properties, admin
 )
+from routers.complaints import start_escalation_checker
 
 # Import database
-from database import db
+from database import db, DatabaseError
 
 # Create FastAPI app
 app = FastAPI(title="Xtopus Property Management API", version="1.0.0")
 
-# CORS middleware
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+# CORS: the frontend is served by this same app, so cross-origin access is
+# only opened for origins listed in CORS_ORIGINS (comma-separated). A wildcard
+# together with credentials let any website make logged-in requests.
+_cors_origins = [o.strip() for o in os.getenv("CORS_ORIGINS", "").split(",") if o.strip()]
+if _cors_origins:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=_cors_origins,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+
+@app.on_event("startup")
+async def _start_background_jobs():
+    # Started once per process here (not at import time); the checker itself
+    # takes a lock so only one process runs it.
+    start_escalation_checker()
+
+
+@app.exception_handler(DatabaseError)
+async def _database_error_handler(request: Request, exc: DatabaseError):
+    logger.error(f"Database unavailable on {request.url.path}: {exc}")
+    message = "The service is temporarily unavailable. Please try again in a minute."
+    if request.url.path.startswith("/api/"):
+        return JSONResponse(status_code=503, content={"success": False, "detail": message})
+    return HTMLResponse(status_code=503, content=f"<h1>Service unavailable</h1><p>{message}</p>")
 
 # Mount static files
 if STATIC_DIR.exists():
@@ -54,16 +69,12 @@ templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 
 # Include routers
 app.include_router(auth.router, prefix="/api/auth", tags=["Authentication"])
-app.include_router(users.router, prefix="/api/users", tags=["Users"])
 app.include_router(admin.router, prefix="/api/admin", tags=["Admin"])
-app.include_router(agents.router, prefix="/api/agents", tags=["Agents"])
 app.include_router(agreements.router, prefix="/api/agreements", tags=["Agreements"])
-app.include_router(buildings.router, prefix="/api/buildings", tags=["Buildings"])
 app.include_router(chat.router, prefix="/api/chat", tags=["Chat"])
 app.include_router(complaints.router, prefix="/api/complaints", tags=["Complaints"])
 app.include_router(payments.router, prefix="/api/payments", tags=["Payments"])
 app.include_router(properties.router, prefix="/api/properties", tags=["Properties"])
-app.include_router(tenants.router, prefix="/api/tenants", tags=["Tenants"])
 
 # Page routes
 # Update the home() function in main.py
@@ -201,6 +212,11 @@ async def dashboard(request: Request):
         "notifications": user_notifications,
     }
     
+    # Tenants who can receive agreements, warnings and eviction notices:
+    # pending ones too, since the agreement must exist before rent is paid
+    document_tenants = [t for t in tenants if t.get("user_category") == "Tenant"
+                        and t.get("tenant_status") in ["pending_payment", "pending_agreement", "active"]]
+    
     # Filter data based on user role
     if user_category == "Super Administrator":
         dashboard_template = "admin.html"
@@ -214,7 +230,8 @@ async def dashboard(request: Request):
             "pending_chats": len([c for c in chats if not c.get("read", False)]),
             "admins": [u for u in tenants if u.get("user_category") == "Administrator"],
             "agents": [u for u in tenants if u.get("user_category") == "Agent"],
-            "sub_admins": [u for u in tenants if u.get("user_category") == "Sub-Administrator"]
+            "sub_admins": [u for u in tenants if u.get("user_category") == "Sub-Administrator"],
+            "document_tenants": document_tenants
         })
         
     elif user_category == "Administrator":
@@ -223,8 +240,10 @@ async def dashboard(request: Request):
         building_ids = [b.get("_id") for b in admin_buildings]
         admin_properties = [p for p in all_properties if p.get("building_id") in building_ids]
         
+        admin_property_ids = {x for p in admin_properties for x in (p.get("_id"), p.get("id")) if x}
         dashboard_template = "admin.html"
         context.update({
+            "document_tenants": [t for t in document_tenants if t.get("assigned_property_id") in admin_property_ids],
             "buildings": admin_buildings,
             "properties": admin_properties,
             "tenants": [t for t in tenants if t.get("user_category") == "Tenant" and t.get("tenant_status") == "active"],
@@ -356,18 +375,11 @@ async def logout():
 async def health_check():
     """Health check endpoint"""
     try:
-        data = db.get_data()
-        return {
-            "status": "healthy",
-            "users": len(data.get("users", [])),
-            "buildings": len(data.get("buildings", [])),
-            "properties": len(data.get("properties", []))
-        }
-    except Exception as e:
-        return {
-            "status": "unhealthy",
-            "error": str(e)
-        }
+        db.get_data()
+        return {"status": "healthy"}
+    except Exception:
+        # No record counts or error text on a public endpoint
+        return JSONResponse(status_code=503, content={"status": "unhealthy"})
 
 # Run the app
 # if __name__ == "__main__":
@@ -387,6 +399,8 @@ if __name__ == "__main__":
         "app.main:app",
         host=host,
         port=port,
-        workers=2,  # Number of worker processes
+        # One worker: every write replaces the whole data document, so two
+        # processes writing at once can overwrite each other's changes.
+        workers=1,
         log_level="info"
     )

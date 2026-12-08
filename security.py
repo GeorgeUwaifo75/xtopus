@@ -3,64 +3,91 @@ from jose import JWTError, jwt
 from datetime import datetime, timedelta
 from typing import Optional
 import os
+import logging
 from dotenv import load_dotenv
 
 load_dotenv()
+logger = logging.getLogger(__name__)
 
-# Use bcrypt with proper settings
 pwd_context = CryptContext(
     schemes=["bcrypt"],
     deprecated="auto",
-    bcrypt__rounds=12,  # Explicitly set rounds
+    bcrypt__rounds=12,
 )
+
+_PLACEHOLDER_KEYS = {"your-secret-key-change-in-production", "changeme", "secret"}
+
+# Fields that must never leave the server in an API response.
+SENSITIVE_USER_FIELDS = {"password", "backup_data"}
+
+
+def public_user(user: dict) -> dict:
+    """Copy of a user record without the password hash and other secrets."""
+    return {k: v for k, v in (user or {}).items() if k not in SENSITIVE_USER_FIELDS}
+
+
+def _bcrypt_safe(password: str) -> str:
+    """bcrypt only uses the first 72 *bytes*; cut on a byte boundary without
+    splitting a multi-byte character."""
+    encoded = (password or "").encode("utf-8")
+    if len(encoded) <= 72:
+        return password
+    return encoded[:72].decode("utf-8", errors="ignore")
+
 
 class Security:
     def __init__(self):
-        self.secret_key = os.getenv('SECRET_KEY', 'your-secret-key-change-in-production')
+        self.secret_key = os.getenv('SECRET_KEY')
+        if not self.secret_key or self.secret_key in _PLACEHOLDER_KEYS or len(self.secret_key) < 32:
+            # Refuse to start: with a known key anyone can sign their own
+            # Super Administrator token.
+            raise RuntimeError("SECRET_KEY must be set to a random value of at least 32 characters")
         self.algorithm = "HS256"
         self.access_token_expire_minutes = 60 * 24 * 7  # 7 days
-    
+
     def hash_password(self, password: str) -> str:
-        """Hash a password using bcrypt"""
-        # Truncate password to 72 bytes if needed (bcrypt limit)
-        if len(password.encode('utf-8')) > 72:
-            password = password[:72]
-        return pwd_context.hash(password)
-    
+        return pwd_context.hash(_bcrypt_safe(password))
+
     def verify_password(self, plain_password: str, hashed_password: str) -> bool:
-        """Verify a password against its hash"""
-        # Truncate password to 72 bytes if needed
-        if len(plain_password.encode('utf-8')) > 72:
-            plain_password = plain_password[:72]
+        if not plain_password or not hashed_password:
+            return False
         try:
-            return pwd_context.verify(plain_password, hashed_password)
-        except ValueError as e:
-            if "password cannot be longer than 72 bytes" in str(e):
-                # Try with truncated password
-                return pwd_context.verify(plain_password[:72], hashed_password)
-            raise e
-    
+            return pwd_context.verify(_bcrypt_safe(plain_password), hashed_password)
+        except ValueError:
+            return False
+
     def create_access_token(self, data: dict) -> str:
         to_encode = data.copy()
-        expire = datetime.utcnow() + timedelta(minutes=self.access_token_expire_minutes)
-        to_encode.update({"exp": expire})
+        to_encode["exp"] = datetime.utcnow() + timedelta(minutes=self.access_token_expire_minutes)
         return jwt.encode(to_encode, self.secret_key, algorithm=self.algorithm)
-    
+
     def decode_token(self, token: str) -> Optional[dict]:
         try:
-            payload = jwt.decode(token, self.secret_key, algorithms=[self.algorithm])
-            return payload
+            return jwt.decode(token, self.secret_key, algorithms=[self.algorithm])
         except JWTError:
             return None
-    
+
     def get_current_user(self, token: str) -> Optional[dict]:
-        payload = self.decode_token(token)
-        if payload:
-            return {
-                "user_id": payload.get("sub"),
-                "user_category": payload.get("user_category"),
-                "email": payload.get("email")
-            }
+        """Return the signed-in user's *current* database record (without the
+        password hash), or None.
+
+        The token only proves who the user is. Role, plan, names and
+        relationships come from the database on every request, so a deleted,
+        deactivated or demoted user loses access immediately, and fields like
+        payment_status / first_name / created_by are actually present.
+        """
+        payload = self.decode_token(token) if token else None
+        if not payload or not payload.get("sub"):
+            return None
+
+        from database import db  # local import: database imports security too
+        user_id = payload["sub"]
+        for u in db.get_collection("users"):
+            if u.get("user_id") == user_id:
+                if u.get("activity_status") == "Inactive":
+                    return None
+                return public_user(u)
         return None
+
 
 security = Security()

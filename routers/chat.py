@@ -11,13 +11,9 @@ logger = logging.getLogger(__name__)
 
 from database import db
 from security import security
+from notify import send_emailjs_notification, create_notification
+from database import new_id
 
-# EmailJS Configuration (same as admin.py)
-EMAILJS_SERVICE_ID = os.getenv('EMAILJS_SERVICE_ID', 'service_78wp8b9')
-EMAILJS_TEMPLATE_ID = os.getenv('EMAILJS_TEMPLATE_ID', 'template_06fjijo')
-EMAILJS_PUBLIC_KEY = os.getenv('EMAILJS_PUBLIC_KEY', 'VGj6eL5SaKXRW2fIi')
-EMAILJS_PRIVATE_KEY = os.getenv('EMAILJS_PRIVATE_KEY', 'oogPO4beeg5UpY1k-Y-UA')
-EMAILJS_API_URL = 'https://api.emailjs.com/api/v1.0/email/send'
 
 
 
@@ -32,61 +28,6 @@ def get_current_user(request: Request):
         return None
     return user_data
 
-
-# In chat.py, update the send_emailjs_notification function:
-
-def send_emailjs_notification(to_email: str, subject: str, body: str, template_params: dict = None) -> bool:
-    try:
-        if not all([EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, EMAILJS_PUBLIC_KEY]):
-            logger.warning("EmailJS credentials not configured.")
-            return False
-        
-        params = {
-            'service_id': EMAILJS_SERVICE_ID,
-            'template_id': EMAILJS_TEMPLATE_ID,
-            'user_id': EMAILJS_PUBLIC_KEY,  # ← Use PUBLIC KEY
-            'template_params': {
-                'seller_email': to_email,
-                'to_name': 'User',
-                'name': 'Xtopus Property Management',
-                'email': 'geocorpsys@gmail.com',
-                'message': body,
-                'subject': subject
-            }
-        }
-        
-        if template_params:
-            params['template_params'].update(template_params)
-        
-        response = requests.post(EMAILJS_API_URL, json=params, headers={'Content-Type': 'application/json'}, timeout=30)
-        if response.status_code == 200:
-            logger.info(f"Email sent successfully to {to_email}")
-            return True
-        else:
-            logger.error(f"Failed to send email: {response.status_code} - {response.text}")
-            return False
-    except Exception as e:
-        logger.error(f"Error sending email: {e}")
-        return False
-
-def create_notification(user_id: str, notification_type: str, message: str, related_data: dict = None):
-    """Create a notification for a user"""
-    data = db.get_data()
-    if "notifications" not in data:
-        data["notifications"] = []
-    
-    notification = {
-        "_id": f"notif_{int(datetime.now().timestamp())}_{user_id}_{uuid.uuid4().hex[:6]}",
-        "user_id": user_id,
-        "type": notification_type,
-        "message": message,
-        "related_data": related_data or {},
-        "read": False,
-        "created_at": datetime.now().isoformat()
-    }
-    data["notifications"].append(notification)
-    db.update_data(data)
-    return True
 
 
 # ============================================
@@ -142,7 +83,7 @@ async def send_property_message(request: Request):
             chat_data["chat_messages"] = []
         
         chat_message = {
-            "_id": f"chat_{int(datetime.now().timestamp())}_{uuid.uuid4().hex[:8]}",
+            "_id": new_id("chat"),
             "property_id": property_id,
             "property_name": property_item.get("name"),
             "sender_id": current_user.get("user_id"),
@@ -156,6 +97,7 @@ async def send_property_message(request: Request):
         db.update_data(chat_data)
         
         # Create notification for agent
+        email_body = ""
         if agent_user:
             create_notification(
                 agent_user.get("user_id"),
@@ -185,8 +127,8 @@ async def send_property_message(request: Request):
         Xtopus Team
         """
         
-        # Add template_params with product_name
-        template_params = {
+        # Add template_params with product_name (only when the agent exists)
+        template_params = {} if not agent_user else {
             'seller_email': agent_user.get("email"),
             'to_name': agent_user.get('first_name', 'Agent'),
             'name': f"{current_user.get('first_name', '')} {current_user.get('last_name', '')}".strip() or current_user.get("user_id"),
@@ -196,12 +138,13 @@ async def send_property_message(request: Request):
             'product_name': property_item.get('name')  # ← ADD THIS
         }
         
-        send_emailjs_notification(
-            agent_user.get("email"),
-            f"Xtopus - New Message about {property_item.get('name')}",
-            email_body,
-            template_params  # Pass the template params
-        )
+        if agent_user:
+            send_emailjs_notification(
+                agent_user.get("email"),
+                f"Xtopus - New Message about {property_item.get('name')}",
+                email_body,
+                template_params
+            )
         # Also notify the user that their message was sent
         create_notification(
             current_user.get("user_id"),
@@ -228,48 +171,16 @@ async def send_property_message(request: Request):
             status_code=500,
             content={"success": False, "detail": str(e)}
         )
-
-
 # ============================================
 # GET CHAT MESSAGES FOR A PROPERTY
 # ============================================
 @router.get("/get_property_chats/{property_id}")
 async def get_property_chats(request: Request, property_id: str):
-    """Get all chat messages for a specific property"""
-    try:
-        current_user = get_current_user(request)
-        if not current_user:
-            return JSONResponse(
-                status_code=401,
-                content={"success": False, "detail": "Not authenticated"}
-            )
-        
-        chat_data = db.get_data()
-        messages = chat_data.get("chat_messages", [])
-        
-        # Filter messages for this property
-        property_messages = [m for m in messages if m.get("property_id") == property_id]
-        
-        # Mark messages as read for the current user (if they are the receiver)
-        for msg in property_messages:
-            if msg.get("receiver_id") == current_user.get("user_id") and not msg.get("read", False):
-                msg["read"] = True
-        
-        # Update the database with read status
-        db.update_data(chat_data)
-        
-        return JSONResponse({
-            "success": True,
-            "messages": property_messages,
-            "count": len(property_messages)
-        })
-        
-    except Exception as e:
-        logger.error(f"Error getting property chats: {e}")
-        return JSONResponse(
-            status_code=500,
-            content={"success": False, "detail": str(e)}
-        )
+    """Same rules as /api/properties/get_property_chats."""
+    from routers.properties import get_property_chats as _impl
+    return await _impl(request, property_id)
+
+
 
 
 # ============================================
@@ -334,7 +245,7 @@ async def mark_chat_read(request: Request):
         messages = chat_data.get("chat_messages", [])
         
         for msg in messages:
-            if msg.get("_id") == message_id:
+            if msg.get("_id") == message_id and msg.get("receiver_id") == current_user.get("user_id"):
                 msg["read"] = True
                 db.update_data(chat_data)
                 return JSONResponse({

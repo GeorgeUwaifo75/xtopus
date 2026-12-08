@@ -511,6 +511,22 @@
             }
         }
     </style>
+    <script>
+    // HTML-escape any value before inserting it with innerHTML / template strings.
+    function esc(value) {
+        if (value === null || value === undefined) return '';
+        return String(value)
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+    // For values placed inside a quoted JS string in an inline handler,
+    // e.g. onclick="fn('${escJs(x)}')": escape for JS first, then for HTML.
+    function escJs(value) {
+        if (value === null || value === undefined) return '';
+        return esc(String(value).replace(/\\/g, '\\\\').replace(/'/g, "\\'")
+                                .replace(/\r?\n/g, ' '));
+    }
+    </script>
     {% block extra_css %}{% endblock %}
 </head>
 <body>
@@ -933,20 +949,20 @@ function displayReportModal(reportType, data) {
             <button onclick="closeReportModal()" style="position:absolute; top:1rem; right:1rem; background:#EF4444; color:white; border:none; border-radius:50%; width:35px; height:35px; cursor:pointer; font-size:1.2rem;">×</button>
             
             <h2 style="color:#8B5CF6; margin-top:0; display:flex; align-items:center; gap:0.75rem;">
-                <span>${reportTitles[reportType] || 'Report'}</span>
+                <span>${esc(reportTitles[reportType] || 'Report')}</span>
                 <span style="font-size:0.8rem; color:#666; font-weight:normal; margin-left:auto;">
-                    ${new Date().toLocaleDateString()}
+                    ${esc(new Date().toLocaleDateString())}
                 </span>
             </h2>
             
             <div style="background:#f8f9fa; padding:1rem; border-radius:8px; margin:1rem 0;">
                 <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap:1rem;">
-                    <div><strong>Total Records:</strong> <span style="color:#8B5CF6;">${data.count || data.data?.length || 0}</span></div>
-                    ${data.summary ? `<div><strong>Summary:</strong> ${data.summary}</div>` : ''}
+                    <div><strong>Total Records:</strong> <span style="color:#8B5CF6;">${esc(data.count || data.data?.length || 0)}</span></div>
+                    ${data.summary ? `<div><strong>Summary:</strong> ${esc(data.summary)}</div>` : ''}
                     ${data.totals ? `
-                        <div><strong>Income:</strong> <span style="color:#10B981;">₦${data.totals.income.toLocaleString()}</span></div>
-                        <div><strong>Expenses:</strong> <span style="color:#EF4444;">₦${data.totals.expenses.toLocaleString()}</span></div>
-                        <div><strong>Profit:</strong> <span style="color:${data.totals.profit >= 0 ? '#10B981' : '#EF4444'};">₦${data.totals.profit.toLocaleString()}</span></div>
+                        <div><strong>Income:</strong> <span style="color:#10B981;">₦${esc(data.totals.income.toLocaleString())}</span></div>
+                        <div><strong>Expenses:</strong> <span style="color:#EF4444;">₦${esc(data.totals.expenses.toLocaleString())}</span></div>
+                        <div><strong>Profit:</strong> <span style="color:${esc(data.totals.profit >= 0 ? '#10B981' : '#EF4444')};">₦${esc(data.totals.profit.toLocaleString())}</span></div>
                     ` : ''}
                 </div>
             </div>
@@ -957,7 +973,7 @@ function displayReportModal(reportType, data) {
             
             <div style="margin-top:1rem; display:flex; gap:0.5rem; flex-wrap:wrap;">
                 <button onclick="closeReportModal()" class="btn btn-secondary">Close</button>
-                <button onclick="exportReport('${reportType}')" class="btn btn-primary" style="background:#10B981;">📥 Export CSV</button>
+                <button onclick="exportReport('${escJs(reportType)}')" class="btn btn-primary" style="background:#10B981;">📥 Export CSV</button>
             </div>
         </div>
     `;
@@ -983,13 +999,13 @@ function renderReportContent(reportType, data) {
             headers = ['#', 'Agent Name', 'Email', 'Phone', 'Properties', 'Tenants', 'Status', 'Created'];
             rows = items.map((item, i) => [
                 i + 1,
-                item.name || item.user_id || 'Unknown',
-                item.email || 'N/A',
-                item.phone || 'N/A',
-                item.property_count || 0,
-                item.tenant_count || 0,
-                `<span style="background:${item.status === 'Active' ? '#D1FAE5' : '#FEE2E2'}; color:${item.status === 'Active' ? '#065F46' : '#991B1B'}; padding:0.2rem 0.6rem; border-radius:12px; font-size:0.75rem;">${item.status || 'Unknown'}</span>`,
-                item.created_at ? new Date(item.created_at).toLocaleDateString() : 'N/A'
+                esc(item.name || item.user_id || 'Unknown'),
+                esc(item.email || 'N/A'),
+                esc(item.phone || 'N/A'),
+                esc(item.property_count || 0),
+                esc(item.tenant_count || 0),
+                `<span style="background:${esc(item.status === 'Active' ? '#D1FAE5' : '#FEE2E2')}; color:${esc(item.status === 'Active' ? '#065F46' : '#991B1B')}; padding:0.2rem 0.6rem; border-radius:12px; font-size:0.75rem;">${esc(item.status || 'Unknown')}</span>`,
+                esc(item.created_at ? new Date(item.created_at).toLocaleDateString() : 'N/A')
             ]);
             break;
             
@@ -997,13 +1013,13 @@ function renderReportContent(reportType, data) {
             headers = ['#', 'Building Name', 'Address', 'State', 'Units', 'Properties', 'Available', 'Occupied'];
             rows = items.map((item, i) => [
                 i + 1,
-                item.name || 'Unknown',
-                item.address || 'N/A',
-                item.state || 'N/A',
-                item.number_of_units || 0,
-                item.property_count || 0,
-                `<span style="color:#10B981;">${item.available_count || 0}</span>`,
-                `<span style="color:#EF4444;">${item.occupied_count || 0}</span>`
+                esc(item.name || 'Unknown'),
+                esc(item.address || 'N/A'),
+                esc(item.state || 'N/A'),
+                esc(item.number_of_units || 0),
+                esc(item.property_count || 0),
+                `<span style="color:#10B981;">${esc(item.available_count || 0)}</span>`,
+                `<span style="color:#EF4444;">${esc(item.occupied_count || 0)}</span>`
             ]);
             break;
             
@@ -1011,12 +1027,12 @@ function renderReportContent(reportType, data) {
             headers = ['#', 'Property Name', 'Building', 'Price', 'Status', 'Occupant', 'Created By'];
             rows = items.map((item, i) => [
                 i + 1,
-                item.name || 'Unknown',
-                item.building_name || 'N/A',
+                esc(item.name || 'Unknown'),
+                esc(item.building_name || 'N/A'),
                 `₦${Number(item.price || 0).toLocaleString()}`,
-                `<span style="background:${item.available ? '#D1FAE5' : '#FEE2E2'}; color:${item.available ? '#065F46' : '#991B1B'}; padding:0.2rem 0.6rem; border-radius:12px; font-size:0.75rem;">${item.available ? 'Available' : 'Occupied'}</span>`,
-                item.occupant || 'Vacant',
-                item.created_by || 'Unknown'
+                `<span style="background:${esc(item.available ? '#D1FAE5' : '#FEE2E2')}; color:${esc(item.available ? '#065F46' : '#991B1B')}; padding:0.2rem 0.6rem; border-radius:12px; font-size:0.75rem;">${esc(item.available ? 'Available' : 'Occupied')}</span>`,
+                esc(item.occupant || 'Vacant'),
+                esc(item.created_by || 'Unknown')
             ]);
             break;
             
@@ -1024,10 +1040,10 @@ function renderReportContent(reportType, data) {
             headers = ['#', 'User', 'Subject', 'Status', 'Created'];
             rows = items.map((item, i) => [
                 i + 1,
-                item.user_id || item.created_by || 'Unknown',
-                item.subject || item.title || 'No subject',
-                `<span style="background:${item.status === 'resolved' ? '#D1FAE5' : item.status === 'escalated' ? '#FEF3C7' : '#FEE2E2'}; color:${item.status === 'resolved' ? '#065F46' : item.status === 'escalated' ? '#92400E' : '#991B1B'}; padding:0.2rem 0.6rem; border-radius:12px; font-size:0.75rem;">${item.status || 'Open'}</span>`,
-                item.created_at ? new Date(item.created_at).toLocaleDateString() : 'N/A'
+                esc(item.user_id || item.created_by || 'Unknown'),
+                esc(item.subject || item.title || 'No subject'),
+                `<span style="background:${esc(item.status === 'resolved' ? '#D1FAE5' : item.status === 'escalated' ? '#FEF3C7' : '#FEE2E2')}; color:${esc(item.status === 'resolved' ? '#065F46' : item.status === 'escalated' ? '#92400E' : '#991B1B')}; padding:0.2rem 0.6rem; border-radius:12px; font-size:0.75rem;">${esc(item.status || 'Open')}</span>`,
+                esc(item.created_at ? new Date(item.created_at).toLocaleDateString() : 'N/A')
             ]);
             break;
             
@@ -1037,11 +1053,11 @@ function renderReportContent(reportType, data) {
             headers = ['#', 'Tenant', 'Property', 'Amount', 'Due Date', 'Status'];
             rows = items.map((item, i) => [
                 i + 1,
-                item.tenant_name || item.user_id || 'Unknown',
-                item.property_name || 'N/A',
+                esc(item.tenant_name || item.user_id || 'Unknown'),
+                esc(item.property_name || 'N/A'),
                 `₦${Number(item.amount || item.rent_amount || 0).toLocaleString()}`,
-                item.due_date || item.rental_end_date || 'N/A',
-                `<span style="background:${item.status === 'paid' ? '#D1FAE5' : item.status === 'overdue' ? '#FEE2E2' : '#FEF3C7'}; color:${item.status === 'paid' ? '#065F46' : item.status === 'overdue' ? '#991B1B' : '#92400E'}; padding:0.2rem 0.6rem; border-radius:12px; font-size:0.75rem;">${item.status || 'Pending'}</span>`
+                esc(item.due_date || item.rental_end_date || 'N/A'),
+                `<span style="background:${esc(item.status === 'paid' ? '#D1FAE5' : item.status === 'overdue' ? '#FEE2E2' : '#FEF3C7')}; color:${esc(item.status === 'paid' ? '#065F46' : item.status === 'overdue' ? '#991B1B' : '#92400E')}; padding:0.2rem 0.6rem; border-radius:12px; font-size:0.75rem;">${esc(item.status || 'Pending')}</span>`
             ]);
             break;
             
@@ -1049,11 +1065,11 @@ function renderReportContent(reportType, data) {
             headers = ['#', 'Description', 'Category', 'Amount', 'Date', 'Status'];
             rows = items.map((item, i) => [
                 i + 1,
-                item.description || item.name || 'N/A',
-                item.category || 'General',
+                esc(item.description || item.name || 'N/A'),
+                esc(item.category || 'General'),
                 `₦${Number(item.amount || 0).toLocaleString()}`,
-                item.date ? new Date(item.date).toLocaleDateString() : 'N/A',
-                item.status || 'Pending'
+                esc(item.date ? new Date(item.date).toLocaleDateString() : 'N/A'),
+                esc(item.status || 'Pending')
             ]);
             break;
             
@@ -1061,17 +1077,17 @@ function renderReportContent(reportType, data) {
             headers = ['#', 'Category', 'Description', 'Amount', 'Type', 'Date'];
             rows = items.map((item, i) => [
                 i + 1,
-                item.category || 'General',
-                item.description || item.name || 'N/A',
+                esc(item.category || 'General'),
+                esc(item.description || item.name || 'N/A'),
                 `₦${Number(item.amount || 0).toLocaleString()}`,
-                `<span style="color:${item.type === 'income' ? '#10B981' : '#EF4444'};">${item.type || 'Expense'}</span>`,
-                item.date ? new Date(item.date).toLocaleDateString() : 'N/A'
+                `<span style="color:${esc(item.type === 'income' ? '#10B981' : '#EF4444')};">${esc(item.type || 'Expense')}</span>`,
+                esc(item.date ? new Date(item.date).toLocaleDateString() : 'N/A')
             ]);
             break;
             
         default:
             headers = Object.keys(items[0] || {});
-            rows = items.map(item => headers.map(key => item[key] || 'N/A'));
+            rows = items.map(item => headers.map(key => esc(item[key] || 'N/A')));
     }
     
     // Build table
@@ -1398,13 +1414,13 @@ function exportReport(reportType) {
         let html = '';
         items.forEach(item => {
             html += `
-                <div class="notification-dropdown-item ${item.class}" onclick="handleNotificationClick('${item.action}')">
-                    <span class="icon">${item.icon}</span>
+                <div class="notification-dropdown-item ${esc(item.class)}" onclick="handleNotificationClick('${escJs(item.action)}')">
+                    <span class="icon">${esc(item.icon)}</span>
                     <div class="content">
-                        <div class="title">${item.title}</div>
-                        <div class="description">${item.description}</div>
+                        <div class="title">${esc(item.title)}</div>
+                        <div class="description">${esc(item.description)}</div>
                     </div>
-                    <span class="badge-count">${item.badge}</span>
+                    <span class="badge-count">${esc(item.badge)}</span>
                 </div>
             `;
         });
@@ -1516,8 +1532,8 @@ function exportReport(reportType) {
         
         toast.innerHTML = `
             <div style="display:flex; align-items:center; gap:0.75rem;">
-                <span style="font-size:1.25rem;">${icons[type] || 'ℹ️'}</span>
-                <span style="white-space:pre-line;">${message}</span>
+                <span style="font-size:1.25rem;">${esc(icons[type] || 'ℹ️')}</span>
+                <span style="white-space:pre-line;">${esc(message)}</span>
             </div>
             <button onclick="this.parentElement.remove()" 
                     style="background:none; border:none; font-size:1.5rem; cursor:pointer; color:#9CA3AF; padding:0 0 0 1rem;">
@@ -1815,21 +1831,21 @@ async function performSuperAdminUpgrade() {
         if (data.success) {
             resultDiv.innerHTML = `
                 <div class="alert alert-success">
-                    ✅ ${data.message}
+                    ✅ ${esc(data.message)}
                     ${data.children_upgraded && data.children_upgraded.length > 0 ? 
-                        `<br><br>Also upgraded: ${data.children_upgraded.join(', ')}` : ''}
+                        `<br><br>Also upgraded: ${esc(data.children_upgraded.join(', '))}` : ''}
                 </div>
             `;
             showToast('✅ User upgraded successfully!', 'success');
             setTimeout(() => closeSuperAdminUpgrade(), 3000);
         } else {
             resultDiv.innerHTML = `
-                <div class="alert alert-error">❌ ${data.detail || 'Failed to upgrade user'}</div>
+                <div class="alert alert-error">❌ ${esc(data.detail || 'Failed to upgrade user')}</div>
             `;
         }
     } catch (error) {
         resultDiv.innerHTML = `
-            <div class="alert alert-error">❌ Error: ${error.message}</div>
+            <div class="alert alert-error">❌ Error: ${esc(error.message)}</div>
         `;
     } finally {
         if (upgradeButton) {

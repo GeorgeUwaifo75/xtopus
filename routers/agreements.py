@@ -12,12 +12,10 @@ logger = logging.getLogger(__name__)
 
 from database import db
 from security import security
+from notify import send_emailjs_notification, create_notification
+from access import can_manage_property, managed_property_ids
+from database import new_id
 
-# EmailJS Configuration
-EMAILJS_SERVICE_ID = os.getenv('EMAILJS_SERVICE_ID', 'service_78wp8b9')
-EMAILJS_TEMPLATE_ID = os.getenv('EMAILJS_TEMPLATE_ID', 'template_06fjijo')
-EMAILJS_USER_ID = os.getenv('EMAILJS_USER_ID', 'geocorpsys@gmail.com')
-EMAILJS_API_URL = 'https://api.emailjs.com/api/v1.0/email/send'
 
 
 def get_current_user(request: Request):
@@ -29,62 +27,6 @@ def get_current_user(request: Request):
     if not user_data:
         return None
     return user_data
-
-
-def create_notification(user_id: str, notification_type: str, message: str, related_data: dict = None):
-    """Create a notification for a user"""
-    data = db.get_data()
-    if "notifications" not in data:
-        data["notifications"] = []
-    
-    notification = {
-        "_id": f"notif_{int(datetime.now().timestamp())}_{user_id}_{uuid.uuid4().hex[:6]}",
-        "user_id": user_id,
-        "type": notification_type,
-        "message": message,
-        "related_data": related_data or {},
-        "read": False,
-        "created_at": datetime.now().isoformat()
-    }
-    data["notifications"].append(notification)
-    db.update_data(data)
-    return True
-
-
-def send_emailjs_notification(to_email: str, subject: str, body: str, template_params: dict = None) -> bool:
-    """Send email notification via EmailJS"""
-    try:
-        if not all([EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, EMAILJS_USER_ID]):
-            logger.warning("EmailJS credentials not configured.")
-            return False
-        
-        params = {
-            'service_id': EMAILJS_SERVICE_ID,
-            'template_id': EMAILJS_TEMPLATE_ID,
-            'user_id': EMAILJS_USER_ID,
-            'template_params': {
-                'to_email': to_email,
-                'subject': subject,
-                'message': body,
-                'from_name': 'Xtopus Property Management',
-                'reply_to': 'geocorpsys@gmail.com',
-                'project_name': 'Xtopus',
-                'company_name': 'GeoCorp Sys'
-            }
-        }
-        if template_params:
-            params['template_params'].update(template_params)
-        
-        response = requests.post(EMAILJS_API_URL, json=params, headers={'Content-Type': 'application/json'}, timeout=30)
-        if response.status_code == 200:
-            logger.info(f"Email sent successfully to {to_email}")
-            return True
-        else:
-            logger.error(f"Failed to send email: {response.status_code} - {response.text}")
-            return False
-    except Exception as e:
-        logger.error(f"Error sending email: {e}")
-        return False
 
 
 # ============================================
@@ -123,6 +65,14 @@ async def create_agreement(request: Request):
                 status_code=400,
                 content={"success": False, "detail": "All fields are required"}
             )
+        try:
+            if float(rent_amount) <= 0:
+                raise ValueError
+        except (TypeError, ValueError):
+            return JSONResponse(
+                status_code=400,
+                content={"success": False, "detail": "Rent amount must be a positive number"}
+            )
         
         # Find property
         properties = db.get_collection("properties")
@@ -152,8 +102,21 @@ async def create_agreement(request: Request):
                 content={"success": False, "detail": "Tenant not found"}
             )
         
+        # Administrators may only act on properties they manage, and only for
+        # the tenant actually assigned to that property.
+        if not can_manage_property(current_user, property_item, users):
+            return JSONResponse(
+                status_code=403,
+                content={"success": False, "detail": "You can only manage documents for properties you manage"}
+            )
+        if tenant_user.get("assigned_property_id") != property_id and property_item.get("occupied_by") != tenant_id:
+            return JSONResponse(
+                status_code=400,
+                content={"success": False, "detail": "This tenant is not assigned to the selected property"}
+            )
+        
         # Create agreement
-        agreement_id = f"agr_{int(datetime.now().timestamp())}_{uuid.uuid4().hex[:6]}"
+        agreement_id = new_id("agr")
         
         agreement = {
             "_id": agreement_id,
@@ -184,21 +147,20 @@ async def create_agreement(request: Request):
         success = db.update_data(data)
         
         if success:
-            # Update tenant with agreement reference
+            # Update tenant with agreement reference. While rent is still
+            # unpaid, the agreement's rent becomes the amount the tenant pays,
+            # so the agreement and the payment can't disagree.
             for u in users:
                 if u.get("user_id") == tenant_id:
-                    u["agreement_id"] = agreement_id
-                    u["agreement_status"] = "pending"
-                    db.update_collection_item("users", u.get("_id"), u)
+                    updates = {"agreement_id": agreement_id, "agreement_status": "pending"}
+                    if u.get("tenant_status") == "pending_payment":
+                        updates["rent_amount"] = float(rent_amount)
+                    db.update_collection_item("users", u.get("_id"), updates)
                     break
             
             # Update property with agreement reference
-            for p in properties:
-                if p.get("_id") == property_id or p.get("id") == property_id:
-                    p["agreement_id"] = agreement_id
-                    p["agreement_status"] = "pending"
-                    db.update_collection_item("properties", p.get("_id"), p)
-                    break
+            db.update_collection_item("properties", property_item.get("_id") or property_item.get("id"),
+                                      {"agreement_id": agreement_id, "agreement_status": "pending"})
             
             # Notify the tenant
             create_notification(
@@ -328,8 +290,21 @@ async def create_warning(request: Request):
                 content={"success": False, "detail": "Tenant not found"}
             )
         
+        # Administrators may only act on properties they manage, and only for
+        # the tenant actually assigned to that property.
+        if not can_manage_property(current_user, property_item, users):
+            return JSONResponse(
+                status_code=403,
+                content={"success": False, "detail": "You can only manage documents for properties you manage"}
+            )
+        if tenant_user.get("assigned_property_id") != property_id and property_item.get("occupied_by") != tenant_id:
+            return JSONResponse(
+                status_code=400,
+                content={"success": False, "detail": "This tenant is not assigned to the selected property"}
+            )
+        
         # Create warning letter
-        warning_id = f"warn_{int(datetime.now().timestamp())}_{uuid.uuid4().hex[:6]}"
+        warning_id = new_id("warn")
         
         warning = {
             "_id": warning_id,
@@ -486,8 +461,21 @@ async def create_eviction(request: Request):
                 content={"success": False, "detail": "Tenant not found"}
             )
         
+        # Administrators may only act on properties they manage, and only for
+        # the tenant actually assigned to that property.
+        if not can_manage_property(current_user, property_item, users):
+            return JSONResponse(
+                status_code=403,
+                content={"success": False, "detail": "You can only manage documents for properties you manage"}
+            )
+        if tenant_user.get("assigned_property_id") != property_id and property_item.get("occupied_by") != tenant_id:
+            return JSONResponse(
+                status_code=400,
+                content={"success": False, "detail": "This tenant is not assigned to the selected property"}
+            )
+        
         # Create eviction notice
-        eviction_id = f"evict_{int(datetime.now().timestamp())}_{uuid.uuid4().hex[:6]}"
+        eviction_id = new_id("evict")
         
         eviction = {
             "_id": eviction_id,
@@ -517,10 +505,8 @@ async def create_eviction(request: Request):
             # Update tenant status
             for u in users:
                 if u.get("user_id") == tenant_id:
-                    u["eviction_status"] = "issued"
-                    u["eviction_id"] = eviction_id
-                    u["eviction_date"] = eviction_date
-                    db.update_collection_item("users", u.get("_id"), u)
+                    db.update_collection_item("users", u.get("_id"), {
+                        "eviction_status": "issued", "eviction_id": eviction_id, "eviction_date": eviction_date})
                     break
             
             # Notify the tenant
@@ -624,6 +610,18 @@ async def get_agreement_status(request: Request, agreement_id: str):
                 content={"success": False, "detail": "Agreement not found"}
             )
         
+        uid = current_user.get("user_id")
+        allowed = uid in (agreement.get("tenant_id"), agreement.get("created_by"))
+        if not allowed:
+            prop = next((p for p in data.get("properties", [])
+                         if agreement.get("property_id") in (p.get("_id"), p.get("id"))), None)
+            allowed = can_manage_property(current_user, prop, data.get("users", []))
+        if not allowed:
+            return JSONResponse(
+                status_code=403,
+                content={"success": False, "detail": "Access denied"}
+            )
+        
         return JSONResponse({
             "success": True,
             "agreement": agreement
@@ -709,7 +707,8 @@ async def sign_agreement(request: Request):
                     # If rent payment was already confirmed and this tenant
                     # was only waiting on the signature, the assignment is
                     # now complete - finalize activation here.
-                    if u.get("tenant_status") == "pending_agreement":
+                    if u.get("tenant_status") == "pending_agreement" and \
+                            u.get("assigned_property_id") in (None, agreement.get("property_id")):
                         u["tenant_status"] = "active"
                         u["tenant_activated_by"] = "System (Agreement Signed)"
                         u["tenant_activated_at"] = datetime.now().isoformat()
@@ -796,6 +795,9 @@ async def get_all_agreements(request: Request):
         
         data = db.get_data()
         agreements = data.get("agreements", [])
+        managed = managed_property_ids(current_user, data)
+        if managed is not None:
+            agreements = [a for a in agreements if a.get("property_id") in managed]
         
         return JSONResponse({
             "success": True,

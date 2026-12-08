@@ -215,8 +215,8 @@ function showToast(message, type = 'success') {
     
     toast.innerHTML = `
         <div style="display:flex; align-items:center; gap:0.75rem;">
-            <span style="font-size:1.25rem;">${icons[type] || 'ℹ️'}</span>
-            <span style="white-space:pre-line;">${message}</span>
+            <span style="font-size:1.25rem;">${esc(icons[type] || 'ℹ️')}</span>
+            <span style="white-space:pre-line;">${esc(message)}</span>
         </div>
         <button onclick="this.parentElement.remove()" 
                 style="background:none; border:none; font-size:1.5rem; cursor:pointer; color:#9CA3AF; padding:0 0 0 1rem;">
@@ -302,20 +302,20 @@ async function showPropertyDetails(propertyId) {
                     escalationHtml += `
                         <div style="border:1px solid #e0e0e0; padding:0.75rem; border-radius:6px; background:white;">
                             <div style="display:flex; align-items:center; gap:0.5rem;">
-                                <span style="color:${levelColor};">${levelIcon}</span>
-                                <strong>Level ${index + 1}:</strong>
-                                <span style="color:#8B5CF6;">${contact.role || 'Support'}</span>
+                                <span style="color:${esc(levelColor)};">${levelIcon}</span>
+                                <strong>Level ${esc(index + 1)}:</strong>
+                                <span style="color:#8B5CF6;">${esc(contact.role || 'Support')}</span>
                             </div>
                             <div style="font-size:0.9rem; margin-top:0.25rem;">
-                                <div><strong>${contact.name || 'Unknown'}</strong></div>
+                                <div><strong>${esc(contact.name || 'Unknown')}</strong></div>
                                 <div style="color:#666; font-size:0.8rem;">
-                                    📞 ${contact.phone || 'Not provided'}
+                                    📞 ${esc(contact.phone || 'Not provided')}
                                 </div>
                                 <div style="color:#666; font-size:0.8rem;">
-                                    ✉️ ${contact.email || 'Not provided'}
+                                    ✉️ ${esc(contact.email || 'Not provided')}
                                 </div>
                                 <div style="color:#999; font-size:0.7rem; margin-top:0.25rem;">
-                                    ${contact.response_time || ''}
+                                    ${esc(contact.response_time || '')}
                                 </div>
                             </div>
                         </div>
@@ -334,12 +334,12 @@ async function showPropertyDetails(propertyId) {
                     const isOwn = msg.sender_id === currentUserId;
                     const msgTime = msg.created_at ? new Date(msg.created_at).toLocaleString() : '';
                     chatHtml += `
-                        <div style="text-align:${isOwn ? 'right' : 'left'}; margin:0.5rem 0;">
-                            <div style="display:inline-block; background:${isOwn ? '#8B5CF6' : 'white'}; color:${isOwn ? 'white' : '#333'}; padding:0.5rem 1rem; border-radius:12px; max-width:80%; word-wrap:break-word; ${!isOwn ? 'border:1px solid #e0e0e0;' : ''}">
-                                ${msg.message}
-                                <div style="font-size:0.6rem; color:${isOwn ? 'rgba(255,255,255,0.7)' : '#999'}; margin-top:0.25rem;">
-                                    ${msg.sender_name || msg.sender_id} • ${msgTime}
-                                    ${msg.escalated ? ' ⚠️ Escalated' : ''}
+                        <div style="text-align:${esc(isOwn ? 'right' : 'left')}; margin:0.5rem 0;">
+                            <div style="display:inline-block; background:${esc(isOwn ? '#8B5CF6' : 'white')}; color:${esc(isOwn ? 'white' : '#333')}; padding:0.5rem 1rem; border-radius:12px; max-width:80%; word-wrap:break-word; ${esc(!isOwn ? 'border:1px solid #e0e0e0;' : '')}">
+                                ${esc(msg.message)}
+                                <div style="font-size:0.6rem; color:${esc(isOwn ? 'rgba(255,255,255,0.7)' : '#999')}; margin-top:0.25rem;">
+                                    ${esc(msg.sender_name || msg.sender_id)} • ${esc(msgTime)}
+                                    ${esc(msg.escalated ? ' ⚠️ Escalated' : '')}
                                 </div>
                             </div>
                         </div>
@@ -352,31 +352,31 @@ async function showPropertyDetails(propertyId) {
                 photosHtml = `
                     <div style="display:grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap:0.5rem; margin:1rem 0;">
                         ${prop.photos.map(photo => `
-                            <img src="${photo}" 
+                            <img src="${esc(photo)}" 
                                  alt="Property photo" 
                                  style="width:100%; height:120px; object-fit:cover; border-radius:8px; cursor:pointer;"
-                                 onclick="window.open('${photo}', '_blank');">
+                                 onclick="window.open('${escJs(photo)}', '_blank');">
                         `).join('')}
                     </div>
                 `;
             }
             
             content.innerHTML = `
-                <h2 style="color:#8B5CF6; margin-top:0;">${prop.name}</h2>
+                <h2 style="color:#8B5CF6; margin-top:0;">${esc(prop.name)}</h2>
                 
                 ${photosHtml}
                 
                 <div style="display:grid; grid-template-columns: 1fr 1fr; gap:0.5rem; margin:1rem 0; background:#f8f9fa; padding:1rem; border-radius:8px;">
-                    <div><strong>📍 Building:</strong> ${prop.building_name || 'Unknown'}</div>
-                    <div><strong>💰 Price:</strong> ₦${Number(prop.price).toLocaleString()}</div>
+                    <div><strong>📍 Building:</strong> ${esc(prop.building_name || 'Unknown')}</div>
+                    <div><strong>💰 Price:</strong> ₦${esc(Number(prop.price).toLocaleString())}</div>
                     <div><strong>📋 Status:</strong> <span style="color:#10B981; font-weight:500;">Available</span></div>
-                    <div><strong>📅 Added:</strong> ${prop.created_at ? new Date(prop.created_at).toLocaleDateString() : 'N/A'}</div>
-                    <div style="grid-column: span 2;"><strong>🏢 Address:</strong> ${prop.building_address || 'Not specified'}</div>
+                    <div><strong>📅 Added:</strong> ${esc(prop.created_at ? new Date(prop.created_at).toLocaleDateString() : 'N/A')}</div>
+                    <div style="grid-column: span 2;"><strong>🏢 Address:</strong> ${esc(prop.building_address || 'Not specified')}</div>
                 </div>
                 
                 <div style="margin:1rem 0;">
                     <h4>📝 Description</h4>
-                    <p style="background:#f8f9fa; padding:0.75rem; border-radius:8px; margin-top:0.25rem; line-height:1.6;">${prop.description || 'No description available.'}</p>
+                    <p style="background:#f8f9fa; padding:0.75rem; border-radius:8px; margin-top:0.25rem; line-height:1.6;">${esc(prop.description || 'No description available.')}</p>
                 </div>
                 
                 ${escalationHtml}
@@ -385,23 +385,23 @@ async function showPropertyDetails(propertyId) {
                 <div style="margin:1rem 0; border:1px solid #e0e0e0; border-radius:8px; overflow:hidden;">
                     <div style="background:#8B5CF6; color:white; padding:0.75rem 1rem; display:flex; justify-content:space-between; align-items:center;">
                         <span>💬 Chat with Agent</span>
-                        <span style="font-size:0.8rem; opacity:0.8;">${agent.name || 'Property Manager'}</span>
+                        <span style="font-size:0.8rem; opacity:0.8;">${esc(agent.name || 'Property Manager')}</span>
                     </div>
                     <div style="padding:1rem; max-height:250px; overflow-y:auto; background:#f8f9fa;" id="chatMessages">
                         ${chatHtml || '<div style="text-align:center; color:#999; font-size:0.9rem; padding:1rem 0;">No messages yet. Start a conversation with the agent.</div>'}
                     </div>
                     <div style="display:flex; padding:0.5rem; background:white; border-top:1px solid #e0e0e0;">
-                        <input type="text" id="chatInput" placeholder="Type your message..." style="flex:1; padding:0.5rem; border:1px solid #ddd; border-radius:4px; margin-right:0.5rem;" onkeypress="if(event.key==='Enter') sendChatMessage('${prop._id || prop.id}')">
-                        <button onclick="sendChatMessage('${prop._id || prop.id}')" class="btn btn-primary" style="padding:0.5rem 1rem;">Send</button>
+                        <input type="text" id="chatInput" placeholder="Type your message..." style="flex:1; padding:0.5rem; border:1px solid #ddd; border-radius:4px; margin-right:0.5rem;" onkeypress="if(event.key==='Enter') sendChatMessage('${escJs(prop._id || prop.id)}')">
+                        <button onclick="sendChatMessage('${escJs(prop._id || prop.id)}')" class="btn btn-primary" style="padding:0.5rem 1rem;">Send</button>
                     </div>
                     <div id="escalationInfo" style="padding:0.5rem 1rem; background:#fef3c7; display:none; font-size:0.8rem; color:#92400E;">
                         ⏳ If you don't receive a response in 3 hours, click the "Escalate" button below.
                     </div>
                     <div style="display:flex; gap:0.5rem; padding:0.5rem 1rem; background:white; border-top:1px solid #e0e0e0;">
-                        <button onclick="escalateChat('${prop._id || prop.id}')" class="btn btn-primary" style="background:#F59E0B; font-size:0.8rem;">
+                        <button onclick="escalateChat('${escJs(prop._id || prop.id)}')" class="btn btn-primary" style="background:#F59E0B; font-size:0.8rem;">
                             ⬆️ Escalate to Admin
                         </button>
-                        <button onclick="refreshChat('${prop._id || prop.id}')" class="btn btn-secondary" style="font-size:0.8rem;">
+                        <button onclick="refreshChat('${escJs(prop._id || prop.id)}')" class="btn btn-secondary" style="font-size:0.8rem;">
                             🔄 Refresh
                         </button>
                     </div>
@@ -409,8 +409,8 @@ async function showPropertyDetails(propertyId) {
                 
                 <div style="display:flex; gap:0.5rem; margin-top:1rem; flex-wrap:wrap;">
                     <button onclick="closePropertyModal()" class="btn btn-secondary">Close</button>
-                    ${prop.available ? `<button onclick="requestProperty('${prop._id || prop.id}')" class="btn btn-primary">🏠 Request Property</button>` : ''}
-                    ${escalationContacts.length > 1 ? `<span style="font-size:0.7rem; color:#666; padding:0.5rem;">${escalationContacts.length} level(s) of support available</span>` : ''}
+                    ${prop.available ? `<button onclick="requestProperty('${escJs(prop._id || prop.id)}')" class="btn btn-primary">🏠 Request Property</button>` : ''}
+                    ${escalationContacts.length > 1 ? `<span style="font-size:0.7rem; color:#666; padding:0.5rem;">${esc(escalationContacts.length)} level(s) of support available</span>` : ''}
                 </div>
             `;
             
@@ -423,7 +423,7 @@ async function showPropertyDetails(propertyId) {
         } else {
             content.innerHTML = `
                 <div style="text-align:center; padding:2rem;">
-                    <p style="color:#EF4444;">❌ ${data.detail || 'Property not found'}</p>
+                    <p style="color:#EF4444;">❌ ${esc(data.detail || 'Property not found')}</p>
                     <button onclick="closePropertyModal()" class="btn btn-secondary" style="margin-top:1rem;">Close</button>
                 </div>
             `;
@@ -432,7 +432,7 @@ async function showPropertyDetails(propertyId) {
         console.error('Error loading property details:', error);
         content.innerHTML = `
             <div style="text-align:center; padding:2rem;">
-                <p style="color:#EF4444;">❌ Error loading property details: ${error.message}</p>
+                <p style="color:#EF4444;">❌ Error loading property details: ${esc(error.message)}</p>
                 <button onclick="closePropertyModal()" class="btn btn-secondary" style="margin-top:1rem;">Close</button>
             </div>
         `;
@@ -465,7 +465,7 @@ async function sendChatMessage(propertyId) {
     userMsg.style.cssText = 'text-align:right; margin:0.5rem 0;';
     userMsg.innerHTML = `
         <span style="display:inline-block; background:#8B5CF6; color:white; padding:0.5rem 1rem; border-radius:12px; max-width:80%; word-wrap:break-word;">
-            ${message}
+            ${esc(message)}
             <div style="font-size:0.6rem; color:rgba(255,255,255,0.7); margin-top:0.25rem;">
                 You • Sending...
             </div>
@@ -492,7 +492,7 @@ async function sendChatMessage(propertyId) {
             if (lastMsg) {
                 lastMsg.innerHTML = `
                     <span style="display:inline-block; background:#8B5CF6; color:white; padding:0.5rem 1rem; border-radius:12px; max-width:80%; word-wrap:break-word;">
-                        ${message}
+                        ${esc(message)}
                         <div style="font-size:0.6rem; color:rgba(255,255,255,0.7); margin-top:0.25rem;">
                             You • Sent ✓
                         </div>
@@ -506,7 +506,7 @@ async function sendChatMessage(propertyId) {
                 agentMsg.style.cssText = 'text-align:left; margin:0.5rem 0;';
                 agentMsg.innerHTML = `
                     <div style="display:inline-block; background:white; color:#333; padding:0.5rem 1rem; border-radius:12px; max-width:80%; word-wrap:break-word; border:1px solid #e0e0e0;">
-                        ${data.response}
+                        ${esc(data.response)}
                         <div style="font-size:0.6rem; color:#999; margin-top:0.25rem;">
                             System • Auto-response
                         </div>
@@ -530,7 +530,7 @@ async function sendChatMessage(propertyId) {
             if (lastMsg) {
                 lastMsg.innerHTML = `
                     <span style="display:inline-block; background:#EF4444; color:white; padding:0.5rem 1rem; border-radius:12px; max-width:80%; word-wrap:break-word;">
-                        ${message}
+                        ${esc(message)}
                         <div style="font-size:0.6rem; color:rgba(255,255,255,0.7); margin-top:0.25rem;">
                             Failed to send ❌
                         </div>
@@ -617,12 +617,12 @@ async function refreshChat(propertyId) {
                 const isOwn = msg.sender_id === currentUserId;
                 const msgTime = msg.created_at ? new Date(msg.created_at).toLocaleString() : '';
                 chatHtml += `
-                    <div style="text-align:${isOwn ? 'right' : 'left'}; margin:0.5rem 0;">
-                        <div style="display:inline-block; background:${isOwn ? '#8B5CF6' : 'white'}; color:${isOwn ? 'white' : '#333'}; padding:0.5rem 1rem; border-radius:12px; max-width:80%; word-wrap:break-word; ${!isOwn ? 'border:1px solid #e0e0e0;' : ''}">
-                            ${msg.message}
-                            <div style="font-size:0.6rem; color:${isOwn ? 'rgba(255,255,255,0.7)' : '#999'}; margin-top:0.25rem;">
-                                ${msg.sender_name || msg.sender_id} • ${msgTime}
-                                ${msg.escalated ? ' ⚠️ Escalated' : ''}
+                    <div style="text-align:${esc(isOwn ? 'right' : 'left')}; margin:0.5rem 0;">
+                        <div style="display:inline-block; background:${esc(isOwn ? '#8B5CF6' : 'white')}; color:${esc(isOwn ? 'white' : '#333')}; padding:0.5rem 1rem; border-radius:12px; max-width:80%; word-wrap:break-word; ${esc(!isOwn ? 'border:1px solid #e0e0e0;' : '')}">
+                            ${esc(msg.message)}
+                            <div style="font-size:0.6rem; color:${esc(isOwn ? 'rgba(255,255,255,0.7)' : '#999')}; margin-top:0.25rem;">
+                                ${esc(msg.sender_name || msg.sender_id)} • ${esc(msgTime)}
+                                ${esc(msg.escalated ? ' ⚠️ Escalated' : '')}
                             </div>
                         </div>
                     </div>

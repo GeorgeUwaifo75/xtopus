@@ -4,8 +4,12 @@ from typing import Optional
 import json
 from datetime import datetime
 import logging
+import re
 
 router = APIRouter()
+
+# User IDs appear in URLs and page markup, so keep them to a safe character set
+USER_ID_PATTERN = re.compile(r"[A-Za-z0-9._-]{3,30}")
 logger = logging.getLogger(__name__)
 
 # Import models and database
@@ -86,9 +90,9 @@ async def login(request: Request):
         return response
         
     except Exception as e:
+        # Don't put internal error text into the URL shown to the user
         logger.error(f"Login error: {e}")
-        response = RedirectResponse(url=f"/login?error=Login failed: {str(e)}", status_code=303)
-        return response
+        return RedirectResponse(url="/login?error=Login failed. Please try again.", status_code=303)
     
 @router.post("/signup")
 async def signup(request: Request):
@@ -112,6 +116,9 @@ async def signup(request: Request):
         # Validate
         if not all([user_id, email, first_name, last_name, password, password_confirm]):
             raise HTTPException(status_code=400, detail="All fields are required")
+        
+        if not USER_ID_PATTERN.fullmatch(user_id or ""):
+            raise HTTPException(status_code=400, detail="User ID must be 3-30 letters, numbers, '.', '_' or '-'")
         
         if password != password_confirm:
             raise HTTPException(status_code=400, detail="Passwords do not match")
@@ -166,7 +173,7 @@ async def signup(request: Request):
         raise
     except Exception as e:
         logger.error(f"Signup error: {e}")
-        raise HTTPException(status_code=500, detail=f"Signup failed: {str(e)}")
+        raise HTTPException(status_code=500, detail="Signup failed. Please try again.")
 
 @router.post("/logout")
 async def logout():

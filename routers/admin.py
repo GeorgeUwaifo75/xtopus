@@ -16,63 +16,19 @@ import base64
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
-from database import db
-from security import security
+from database import db, new_id
+from security import security, public_user
+from access import (find_property as _find_property, can_manage_property as _can_manage_property,
+                    managed_property_ids as _managed_property_ids)
+from notify import send_emailjs_notification, create_notification
 from models.user import UserCategory
 
- # Firebase Configuration from .env
-FIREBASE_API_KEY = os.getenv('FIREBASE_API_KEY', 'AIzaSyBj9wQ04hnfPjowVvEa_yf8_Fq3VXVaH5I')
-FIREBASE_AUTH_DOMAIN = os.getenv('FIREBASE_AUTH_DOMAIN', 'giteksolhub-project.firebaseapp.com')
-FIREBASE_PROJECT_ID = os.getenv('FIREBASE_PROJECT_ID', 'giteksolhub-project')
+# Firebase Storage bucket (bucket name is not a secret; credentials come from
+# FIREBASE_CREDENTIALS_BASE64 / FIREBASE_CREDENTIALS_PATH / FIREBASE_PRIVATE_KEY)
 FIREBASE_STORAGE_BUCKET = os.getenv('FIREBASE_STORAGE_BUCKET', 'giteksolhub-project.firebasestorage.app')
-FIREBASE_MESSAGING_SENDER_ID = os.getenv('FIREBASE_MESSAGING_SENDER_ID', '917911843059')
-FIREBASE_APP_ID = os.getenv('FIREBASE_APP_ID', '1:917911843059:web:0aa2438be6605d1f400786')
 
 
-# EmailJS Configuration
-EMAILJS_SERVICE_ID = os.getenv('EMAILJS_SERVICE_ID', 'service_78wp8b9')
-EMAILJS_TEMPLATE_ID = os.getenv('EMAILJS_TEMPLATE_ID', 'template_06fjijo')
-EMAILJS_PUBLIC_KEY = os.getenv('EMAILJS_PUBLIC_KEY', 'VGj6eL5SaKXRW2fIi')
-EMAILJS_PRIVATE_KEY = os.getenv('EMAILJS_PRIVATE_KEY', 'oogPO4beeg5UpY1k-Y-UA')
-EMAILJS_API_URL = 'https://api.emailjs.com/api/v1.0/email/send'
 
-
-# # Initialize Firebase
-# try:
-#     try:
-#         firebase_admin.get_app()
-#         logger.info("Firebase already initialized")
-#     except ValueError:
-#         firebase_cred_path = os.getenv('FIREBASE_CREDENTIALS_PATH', 'firebase-credentials.json')
-#         if os.path.exists(firebase_cred_path):
-#             cred = credentials.Certificate(firebase_cred_path)
-#             firebase_admin.initialize_app(cred, {
-#                 'storageBucket': FIREBASE_STORAGE_BUCKET
-#             })
-#             logger.info(f"Firebase initialized successfully")
-#         else:
-#             private_key = os.getenv('FIREBASE_PRIVATE_KEY', '')
-#             if private_key:
-#                 cred = credentials.Certificate({
-#                     "type": "service_account",
-#                     "project_id": FIREBASE_PROJECT_ID,
-#                     "private_key_id": os.getenv('FIREBASE_PRIVATE_KEY_ID', ''),
-#                     "private_key": private_key.replace('\\n', '\n'),
-#                     "client_email": os.getenv('FIREBASE_CLIENT_EMAIL', ''),
-#                     "client_id": os.getenv('FIREBASE_CLIENT_ID', ''),
-#                     "auth_uri": "https://accounts.google.com/o/oauth2/auth",
-#                     "token_uri": "https://oauth2.googleapis.com/token",
-#                     "auth_provider_x509_cert_url": "https://www.googleapis.com/oauth2/v1/certs",
-#                     "client_x509_cert_url": os.getenv('FIREBASE_CLIENT_CERT_URL', '')
-#                 })
-#                 firebase_admin.initialize_app(cred, {
-#                     'storageBucket': FIREBASE_STORAGE_BUCKET
-#                 })
-#                 logger.info(f"Firebase initialized successfully")
-#             else:
-#                 logger.warning("No Firebase credentials found.")
-# except Exception as e:
-#     logger.error(f"Firebase initialization error: {e}")
 
 # ============================================
 # FIREBASE INITIALIZATION (with Base64 support)
@@ -188,72 +144,6 @@ def validate_photos(photos: List[UploadFile]) -> None:
         photo.file.seek(0)
         if len(content) > MAX_IMAGE_SIZE:
             raise HTTPException(status_code=400, detail=f"File too large: {photo.filename}")
-
-# In admin.py, update the send_emailjs_notification function:
-
-def send_emailjs_notification(to_email: str, subject: str, body: str, template_params: dict = None) -> bool:
-    try:
-        if not all([EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, EMAILJS_PUBLIC_KEY]):
-            logger.warning("EmailJS credentials not configured.")
-            return False
-        
-        params = {
-            'service_id': EMAILJS_SERVICE_ID,
-            'template_id': EMAILJS_TEMPLATE_ID,
-            'user_id': EMAILJS_PUBLIC_KEY,
-            'template_params': {
-                'seller_email': to_email,
-                'to_name': 'User',
-                'name': 'Xtopus Property Management',
-                'email': 'geocorpsys@gmail.com',
-                'message': body,
-                'subject': subject,
-                'product_name': 'Property'  # ← Default value if not provided
-            }
-        }
-        
-        if template_params:
-            for key, value in template_params.items():
-                if key in ['seller_email', 'to_name', 'name', 'email', 'message', 'subject', 'product_name']:
-                    params['template_params'][key] = value
-                else:
-                    params['template_params'][key] = value
-        
-        response = requests.post(
-            EMAILJS_API_URL,
-            json=params,
-            headers={'Content-Type': 'application/json'},
-            timeout=30
-        )
-        
-        if response.status_code == 200:
-            logger.info(f"✅ Email sent successfully to {to_email}")
-            return True
-        else:
-            logger.error(f"❌ EmailJS Error: {response.status_code} - {response.text}")
-            return False
-            
-    except Exception as e:
-        logger.error(f"❌ EmailJS Exception: {e}")
-        return False
-    
-def create_notification(user_id: str, notification_type: str, message: str, related_data: dict = None):
-    data = db.get_data()
-    if "notifications" not in data:
-        data["notifications"] = []
-    
-    notification = {
-        "_id": f"notif_{int(datetime.now().timestamp())}_{user_id}_{uuid.uuid4().hex[:6]}",
-        "user_id": user_id,
-        "type": notification_type,
-        "message": message,
-        "related_data": related_data or {},
-        "read": False,
-        "created_at": datetime.now().isoformat()
-    }
-    data["notifications"].append(notification)
-    db.update_data(data)
-    return True
 
 
 def get_current_user(request: Request):
@@ -390,7 +280,7 @@ async def request_tenant_assignment(request: Request):
         existing_tenants = [u for u in users if u.get("tenant_assigned_by") == user_id and u.get("user_category") == "Tenant"]
         
         # Check if free user has reached limit
-        if payment_status == "free" and len(existing_tenants) >= 1:
+        if payment_status != "paid" and len(existing_tenants) >= 1:
             return JSONResponse(
                 status_code=403,
                 content={
@@ -422,7 +312,7 @@ async def request_tenant_assignment(request: Request):
             )
         
         # Create tenant request
-        request_id = f"tenant_req_{int(datetime.now().timestamp())}"
+        request_id = new_id("tenant_req")
         
         # Update user with pending status
         target_user["tenant_status"] = "pending"
@@ -683,9 +573,11 @@ async def get_tenant_requests(request: Request):
         
         data = db.get_data()
         requests_list = data.get("tenant_requests", [])
+        managed = _managed_property_ids(current_user, data)
         
-        # Filter pending requests
-        pending_requests = [r for r in requests_list if r.get("status") == "pending"]
+        # Filter pending requests (Administrators: only their own properties)
+        pending_requests = [r for r in requests_list if r.get("status") == "pending"
+                            and (managed is None or r.get("property_id") in managed)]
         
         # Add user details to each request
         users = db.get_collection("users")
@@ -853,6 +745,18 @@ async def create_agent(request: Request):
                 content={"success": False, "detail": "Missing required fields"}
             )
         
+        from routers.auth import USER_ID_PATTERN
+        if not USER_ID_PATTERN.fullmatch(user_id or ""):
+            return JSONResponse(
+                status_code=400,
+                content={"success": False, "detail": "User ID must be 3-30 letters, numbers, '.', '_' or '-'"}
+            )
+        if len(password or "") < 8:
+            return JSONResponse(
+                status_code=400,
+                content={"success": False, "detail": "Password must be at least 8 characters"}
+            )
+        
         # Check if user already exists
         existing_users = db.query_collection("users", {"user_id": user_id})
         if existing_users:
@@ -879,7 +783,7 @@ async def create_agent(request: Request):
         
         # Create Agent user
         new_user = {
-            "_id": f"agent_{int(datetime.now().timestamp())}",
+            "_id": new_id("agent"),
             "user_id": user_id,
             "username": username,
             "email": email,
@@ -999,6 +903,18 @@ async def create_sub_admin(request: Request):
                 content={"success": False, "detail": "Missing required fields"}
             )
         
+        from routers.auth import USER_ID_PATTERN
+        if not USER_ID_PATTERN.fullmatch(user_id or ""):
+            return JSONResponse(
+                status_code=400,
+                content={"success": False, "detail": "User ID must be 3-30 letters, numbers, '.', '_' or '-'"}
+            )
+        if len(password or "") < 8:
+            return JSONResponse(
+                status_code=400,
+                content={"success": False, "detail": "Password must be at least 8 characters"}
+            )
+        
         # Check if user already exists
         existing_users = db.query_collection("users", {"user_id": user_id})
         if existing_users:
@@ -1032,7 +948,7 @@ async def create_sub_admin(request: Request):
         
         # Create user with appropriate category
         new_user = {
-            "_id": f"user_{int(datetime.now().timestamp())}",
+            "_id": new_id("user"),
             "user_id": user_id,
             "username": username,
             "email": email,
@@ -1578,6 +1494,18 @@ async def approve_tenant_request(request: Request):
                 content={"success": False, "detail": "Property not found"}
             )
         
+        if not _can_manage_property(current_user, property_item, data.get("users", [])):
+            return JSONResponse(
+                status_code=403,
+                content={"success": False, "detail": "You can only approve requests for properties you manage"}
+            )
+        if action == "approve" and not property_item.get("available", True) \
+                and property_item.get("occupied_by") not in (None, request_item.get("user_id")):
+            return JSONResponse(
+                status_code=400,
+                content={"success": False, "detail": "This property is already occupied"}
+            )
+        
         property_price = property_item.get("price", 0)
         property_name = property_item.get("name", "Unknown Property")
         # ------------------------------------------------------------
@@ -1846,329 +1774,201 @@ Xtopus Team
             content={"success": False, "detail": str(e)}
         )
 # ============================================
-# INITIATE PAYMENT (Paystack)
+# PAYMENT HELPERS (offline payment notices and admin activation)
 # ============================================
-@router.post("/initiate_payment")
-async def initiate_payment(request: Request):
-    """Initiate payment for tenant activation via Paystack"""
-    try:
-        current_user = get_current_user(request)
-        if not current_user:
-            return JSONResponse(
-                status_code=401,
-                content={"success": False, "detail": "Not authenticated"}
-            )
-        
-        body = await request.json()
-        user_id = body.get("user_id")
-        property_id = body.get("property_id")
-        amount = body.get("amount")
-        email = body.get("email")
-        callback_url = body.get("callback_url")
-        
-        if not user_id or not property_id or not amount or not email:
-            return JSONResponse(
-                status_code=400,
-                content={"success": False, "detail": "Missing required fields"}
-            )
-        
-        # In production, integrate with Paystack API
-        # For now, return a simulated payment reference
-        payment_reference = f"PAY-{datetime.now().strftime('%Y%m%d%H%M%S')}-{uuid.uuid4().hex[:8]}"
-        
+def _reference_already_used(data: dict, reference: str) -> bool:
+    for p in data.get("payments", []):
+        if reference and reference in (p.get("payment_reference"), p.get("reference")):
+            return True
+    return False
+
+
+async def _submit_offline_payment_notice(current_user: dict, payment_reference: str) -> JSONResponse:
+    """The signed-in user reports a payment made outside Paystack. This only
+    records the notice for an administrator to check - it never changes the
+    user's plan or tenancy (it used to set payment_status to
+    'pending_confirmation', which lifted the free-plan limits)."""
+    payment_reference = (payment_reference or "").strip()
+    if not payment_reference or len(payment_reference) > 100:
+        return JSONResponse(status_code=400, content={"success": False, "detail": "A valid payment reference is required"})
+
+    data = db.get_data()
+    users = data.get("users", [])
+    user_id = current_user.get("user_id")
+    target_user = next((u for u in users if u.get("user_id") == user_id), None)
+    if not target_user:
+        return JSONResponse(status_code=404, content={"success": False, "detail": "User not found"})
+
+    is_rent = target_user.get("user_category") == "Tenant" and target_user.get("tenant_status") == "pending_payment"
+    is_plan = target_user.get("user_category") in ["Administrator", "Sub-Administrator", "Agent", "User"] and target_user.get("payment_status") != "paid"
+    if not (is_rent or is_plan):
+        return JSONResponse(status_code=400, content={"success": False, "detail": "There is no payment due on your account"})
+
+    now = datetime.now().isoformat()
+    target_user["offline_payment"] = {
+        "kind": "rent" if is_rent else "plan_upgrade",
+        "reference": payment_reference,
+        "amount": target_user.get("rent_amount", 0) if is_rent else None,
+        "submitted_at": now,
+        "status": "awaiting_verification",
+    }
+    target_user["offline_payment_reference"] = payment_reference
+    target_user["updated_at"] = now
+    if not db.update_data(data):
+        return JSONResponse(status_code=500, content={"success": False, "detail": "Failed to submit payment notice"})
+
+    if is_rent:
+        property_item = _find_property(data.get("properties", []), target_user.get("assigned_property_id"))
+        recipients = {target_user.get("tenant_assigned_by"), target_user.get("tenant_activated_by")}
+        if property_item:
+            recipients.add(property_item.get("created_by"))
+        recipients |= {u.get("user_id") for u in users if u.get("user_category") == "Super Administrator"}
+        message = f"💰 {user_id} reports an offline rent payment of ₦{target_user.get('rent_amount', 0)} (ref: {payment_reference}). Please verify before activating."
+        kind = "payment_confirmed_pending"
+    else:
+        recipients = {u.get("user_id") for u in users if u.get("user_category") == "Super Administrator"}
+        message = f"💳 {user_id} reports an offline plan payment (ref: {payment_reference}). Verify it, then use 'Upgrade User' to upgrade the account."
+        kind = "plan_payment_reported"
+    for rid in recipients:
+        if rid and rid != user_id:
+            create_notification(rid, kind, message, {"user_id": user_id, "payment_reference": payment_reference})
+
+    create_notification(user_id, "payment_submitted",
+                        f"Your payment notice (ref: {payment_reference}) has been submitted. An administrator will verify it.")
+    return JSONResponse({"success": True, "message": "Payment notice submitted. An administrator will verify your payment."})
+
+
+async def _admin_verify_and_activate(current_user: dict, user_id: str, payment_reference: str,
+                                     transaction_id: str = None) -> JSONResponse:
+    """An administrator confirms a tenant's rent payment.
+
+    - A Paystack reference is re-verified with Paystack (amount, status, owner).
+    - Anything else is treated as an offline payment the administrator has
+      checked personally; it is recorded as such, and a reference can only be
+      used once.
+    """
+    if current_user.get("user_category") not in ["Super Administrator", "Administrator"]:
+        return JSONResponse(status_code=403, content={"success": False, "detail": "Only Administrators can verify and activate"})
+    payment_reference = (payment_reference or "").strip()
+    if not user_id or not payment_reference:
+        return JSONResponse(status_code=400, content={"success": False, "detail": "User ID and payment reference are required"})
+
+    data = db.get_data()
+    users = data.get("users", [])
+    target_user = next((u for u in users if u.get("user_id") == user_id), None)
+    if not target_user:
+        return JSONResponse(status_code=404, content={"success": False, "detail": "User not found"})
+    if target_user.get("user_category") != "Tenant" or target_user.get("tenant_status") != "pending_payment":
+        return JSONResponse(status_code=400, content={"success": False, "detail": "This user has no rent payment awaiting verification"})
+
+    property_id = target_user.get("assigned_property_id")
+    property_item = _find_property(data.get("properties", []), property_id)
+    if not _can_manage_property(current_user, property_item, users):
+        return JSONResponse(status_code=403, content={"success": False, "detail": "You can only verify payments for properties you manage"})
+
+    # A Paystack payment: let the payment module verify and apply it.
+    txn = next((t for t in data.get("transactions", []) if t.get("reference") == payment_reference), None)
+    if txn:
+        if txn.get("user_id") != user_id or txn.get("payment_type") != "rent":
+            return JSONResponse(status_code=400, content={"success": False, "detail": "That reference belongs to a different payment"})
+        from routers.payments import finalize_transaction
+        try:
+            await finalize_transaction(payment_reference)
+        except ValueError as e:
+            return JSONResponse(status_code=400, content={"success": False, "detail": str(e)})
+        refreshed = next((u for u in db.get_collection("users") if u.get("user_id") == user_id), {})
+        activated = refreshed.get("tenant_status") == "active"
         return JSONResponse({
-            "success": True,
-            "payment_reference": payment_reference,
-            "amount": amount,
-            "email": email,
-            "message": "Payment initiated successfully"
+            "success": True, "activated": activated,
+            "message": f"Paystack payment verified for {user_id}." + ("" if activated else " They still need to sign the tenancy agreement."),
         })
-        
-    except Exception as e:
-        logger.error(f"Error initiating payment: {e}")
-        return JSONResponse(
-            status_code=500,
-            content={"success": False, "detail": str(e)}
+
+    if _reference_already_used(data, payment_reference):
+        return JSONResponse(status_code=400, content={"success": False, "detail": "This payment reference has already been used"})
+
+    from routers.payments import tenant_agreement_signed
+    agreement_signed = tenant_agreement_signed(data, user_id, property_id)
+    now = datetime.now().isoformat()
+
+    target_user["payment_status"] = "paid"
+    target_user["payment_reference"] = payment_reference
+    target_user["payment_verified_by"] = current_user.get("user_id")
+    target_user["payment_verified_at"] = now
+    if target_user.get("offline_payment"):
+        target_user["offline_payment"]["status"] = "verified"
+    if agreement_signed:
+        target_user["tenant_status"] = "active"
+        target_user["tenant_activated_by"] = current_user.get("user_id")
+        target_user["tenant_activated_at"] = now
+    else:
+        target_user["tenant_status"] = "pending_agreement"
+        target_user["awaiting_agreement_signature"] = True
+    target_user["updated_at"] = now
+
+    data.setdefault("payments", []).append({
+        "_id": new_id("pay"),
+        "user_id": user_id,
+        "property_id": property_id,
+        "property_name": property_item.get("name") if property_item else None,
+        "payment_type": "rent",
+        "method": "offline",
+        "amount": target_user.get("rent_amount", 0),
+        "payment_reference": payment_reference,
+        "transaction_id": transaction_id,
+        "status": "verified",
+        "verified_by": current_user.get("user_id"),
+        "verified_at": now,
+        "created_at": now,
+    })
+    if property_item:
+        property_item["payment_verified"] = True
+        property_item["payment_verified_at"] = now
+    if not db.update_data(data):
+        return JSONResponse(status_code=500, content={"success": False, "detail": "Failed to activate tenant"})
+
+    property_name = target_user.get("assigned_property_name", "Property")
+    if agreement_signed:
+        create_notification(user_id, "tenant_activated", "🎉 Your tenancy has been ACTIVATED! Welcome to your new home.",
+                            {"property_id": property_id, "rental_start": target_user.get("rental_start_date"),
+                             "rental_end": target_user.get("rental_end_date")})
+    else:
+        create_notification(user_id, "agreement_signature_required",
+                            "💰 Your payment has been verified. Please sign your tenancy agreement to complete your assignment.")
+    assigned_by = target_user.get("tenant_assigned_by")
+    if assigned_by and assigned_by != current_user.get("user_id"):
+        create_notification(
+            assigned_by,
+            "tenant_activated" if agreement_signed else "agreement_signature_pending",
+            f"🎉 {user_id} has been fully activated as a tenant by {current_user.get('user_id')}." if agreement_signed
+            else f"💰 {user_id}'s payment was verified by {current_user.get('user_id')}, but they still need to sign the tenancy agreement.",
+            {"user_id": user_id, "property_name": property_name}
         )
 
-# ============================================
-# CONFIRM PAYMENT (Tenant notifies of payment)
-# ============================================
-@router.post("/confirm_payment_made")
-async def confirm_payment_made(request: Request):
-    """Tenant confirms payment has been made"""
-    try:
-        current_user = get_current_user(request)
-        if not current_user:
-            return JSONResponse(
-                status_code=401,
-                content={"success": False, "detail": "Not authenticated"}
-            )
-        
-        body = await request.json()
-        user_id = body.get("user_id")
-        payment_reference = body.get("payment_reference")
-        
-        if not user_id or not payment_reference:
-            return JSONResponse(
-                status_code=400,
-                content={"success": False, "detail": "User ID and payment reference are required"}
-            )
-        
-        # Find the user
-        users = db.get_collection("users")
-        target_user = None
-        for u in users:
-            if u.get("user_id") == user_id:
-                target_user = u
-                break
-        
-        if not target_user:
-            return JSONResponse(
-                status_code=404,
-                content={"success": False, "detail": "User not found"}
-            )
-        
-        # Update user payment status
-        target_user["payment_status"] = "pending_confirmation"
-        target_user["payment_reference"] = payment_reference
-        target_user["payment_confirmed_at"] = datetime.now().isoformat()
-        target_user["payment_confirmed_by"] = current_user.get("user_id")
-        
-        success = db.update_collection_item("users", target_user.get("_id"), target_user)
-        
-        if success:
-            # Notify all administrators
-            admins = [u for u in users if u.get("user_category") in ["Super Administrator", "Administrator"]]
-            for admin in admins:
-                create_notification(
-                    admin.get("user_id"),
-                    "payment_confirmed_pending",
-                    f"💰 Payment of ₦{target_user.get('rent_amount', 0)} has been confirmed by {user_id}. Waiting for admin verification.",
-                    {
-                        "user_id": user_id,
-                        "payment_reference": payment_reference,
-                        "amount": target_user.get("rent_amount", 0)
-                    }
-                )
-            
-            # Notify the agent who assigned this tenant
-            assigned_by = target_user.get("tenant_assigned_by")
-            if assigned_by:
-                create_notification(
-                    assigned_by,
-                    "payment_confirmed",
-                    f"💰 {user_id} has made payment of ₦{target_user.get('rent_amount', 0)}. Waiting for admin verification.",
-                    {
-                        "user_id": user_id,
-                        "payment_reference": payment_reference
-                    }
-                )
-            
-            # Also notify the tenant
-            create_notification(
-                user_id,
-                "payment_submitted",
-                f"Your payment of ₦{target_user.get('rent_amount', 0)} has been submitted. Awaiting administrator confirmation.",
-                {
-                    "payment_reference": payment_reference
-                }
-            )
-            
-            return JSONResponse({
-                "success": True,
-                "message": "Payment confirmation submitted. Administrators will verify your payment."
-            })
-        else:
-            return JSONResponse(
-                status_code=500,
-                content={"success": False, "detail": "Failed to confirm payment"}
-            )
-            
-    except Exception as e:
-        logger.error(f"Error confirming payment: {e}")
-        return JSONResponse(
-            status_code=500,
-            content={"success": False, "detail": str(e)}
-        )
-
-# ============================================
-# VERIFY PAYMENT AND ACTIVATE TENANT (Admin)
-# ============================================
-@router.post("/verify_payment_and_activate")
-async def verify_payment_and_activate(request: Request):
-    """Admin verifies payment and activates the tenant"""
-    try:
-        current_user = get_current_user(request)
-        if not current_user:
-            return JSONResponse(
-                status_code=401,
-                content={"success": False, "detail": "Not authenticated"}
-            )
-        
-        category = current_user.get("user_category", "")
-        if category not in ["Super Administrator", "Administrator"]:
-            return JSONResponse(
-                status_code=403,
-                content={"success": False, "detail": "Only Administrators can verify and activate"}
-            )
-        
-        body = await request.json()
-        user_id = body.get("user_id")
-        payment_reference = body.get("payment_reference")
-        transaction_id = body.get("transaction_id")
-        
-        if not user_id or not payment_reference:
-            return JSONResponse(
-                status_code=400,
-                content={"success": False, "detail": "User ID and payment reference are required"}
-            )
-        
-        # Find the user
-        users = db.get_collection("users")
-        target_user = None
-        for u in users:
-            if u.get("user_id") == user_id:
-                target_user = u
-                break
-        
-        if not target_user:
-            return JSONResponse(
-                status_code=404,
-                content={"success": False, "detail": "User not found"}
-            )
-        
-        # Only fully activate if the tenancy agreement has been signed.
-        # Payment verification alone must not complete the assignment - the
-        # tenant still needs to have digitally signed their agreement.
-        agreement_signed = False
-        data = db.get_data()
-        assigned_property_id = target_user.get("assigned_property_id")
-        for a in data.get("agreements", []):
-            same_property = assigned_property_id and (a.get("property_id") == assigned_property_id)
-            if a.get("tenant_id") == user_id and (same_property or not assigned_property_id):
-                if a.get("signed"):
-                    agreement_signed = True
-                break
-        
-        target_user["payment_status"] = "paid"
-        target_user["payment_verified_by"] = current_user.get("user_id")
-        target_user["payment_verified_at"] = datetime.now().isoformat()
-        
-        if agreement_signed:
-            target_user["tenant_status"] = "active"
-            target_user["tenant_activated_by"] = current_user.get("user_id")
-            target_user["tenant_activated_at"] = datetime.now().isoformat()
-        else:
-            target_user["tenant_status"] = "pending_agreement"
-            target_user["awaiting_agreement_signature"] = True
-        
-        success = db.update_collection_item("users", target_user.get("_id"), target_user)
-        
-        if success:
-            # Record payment
-            payment_record = {
-                "_id": f"pay_{int(datetime.now().timestamp())}",
-                "user_id": user_id,
-                "property_id": target_user.get("assigned_property_id"),
-                "amount": target_user.get("rent_amount", 0),
-                "payment_reference": payment_reference,
-                "transaction_id": transaction_id,
-                "status": "verified",
-                "verified_by": current_user.get("user_id"),
-                "verified_at": datetime.now().isoformat(),
-                "created_at": datetime.now().isoformat()
-            }
-            db.add_to_collection("payments", payment_record)
-            
-            # Update property
-            properties = db.get_collection("properties")
-            property_id = target_user.get("assigned_property_id")
-            for p in properties:
-                if p.get("_id") == property_id or p.get("id") == property_id:
-                    p["payment_verified"] = True
-                    p["payment_verified_at"] = datetime.now().isoformat()
-                    db.update_collection_item("properties", p.get("_id"), p)
-                    break
-            
-            # Notify the tenant
-            if agreement_signed:
-                create_notification(
-                    user_id,
-                    "tenant_activated",
-                    f"🎉 Your tenancy has been ACTIVATED! Welcome to your new home.",
-                    {
-                        "property_id": target_user.get("assigned_property_id"),
-                        "rental_start": target_user.get("rental_start_date"),
-                        "rental_end": target_user.get("rental_end_date")
-                    }
-                )
-            else:
-                create_notification(
-                    user_id,
-                    "agreement_signature_required",
-                    f"💰 Your payment has been verified. Please sign your tenancy agreement to complete your assignment."
-                )
-            
-            # Notify the agent who assigned this tenant
-            assigned_by = target_user.get("tenant_assigned_by")
-            if assigned_by:
-                if agreement_signed:
-                    create_notification(
-                        assigned_by,
-                        "tenant_activated",
-                        f"🎉 {user_id} has been fully activated as a tenant by {current_user.get('user_id')}.",
-                        {
-                            "user_id": user_id,
-                            "property_name": target_user.get("assigned_property_name", "Unknown Property")
-                        }
-                    )
-                else:
-                    create_notification(
-                        assigned_by,
-                        "agreement_signature_pending",
-                        f"💰 {user_id}'s payment was verified by {current_user.get('user_id')}, but they still need to sign the tenancy agreement."
-                    )
-            
-            # Notify all admins
-            admins = [u for u in users if u.get("user_category") in ["Super Administrator", "Administrator"]]
-            if agreement_signed:
-                for admin in admins:
-                    if admin.get("user_id") != current_user.get("user_id"):
-                        create_notification(
-                            admin.get("user_id"),
-                            "tenant_activated",
-                            f"🎉 {user_id} has been activated as a tenant by {current_user.get('user_id')}.",
-                            {
-                                "user_id": user_id
-                            }
-                        )
-            
-            # Send email to tenant
-            if agreement_signed:
-                email_body = f"""
+    if agreement_signed:
+        email_subject = "Xtopus - Tenancy Activated"
+        email_body = f"""
 Hello {target_user.get('first_name', 'Tenant')},
 
 🎉 Congratulations! Your tenancy has been ACTIVATED.
 
-Property: {target_user.get('assigned_property_name', 'Property')}
+Property: {property_name}
 Rental Period: {target_user.get('rental_start_date')} to {target_user.get('rental_end_date')}
-Monthly Rent: ₦{target_user.get('rent_amount', 0)}
+Rent: ₦{target_user.get('rent_amount', 0)}
 
-Your tenancy is now active. Welcome to your new home!
+Welcome to your new home!
 
 Regards,
 Xtopus Team
 """
-                email_subject = "Xtopus - Tenancy Activated"
-            else:
-                email_body = f"""
+    else:
+        email_subject = "Xtopus - Please Sign Your Tenancy Agreement"
+        email_body = f"""
 Hello {target_user.get('first_name', 'Tenant')},
 
 💰 Your rent payment has been verified.
 
-Property: {target_user.get('assigned_property_name', 'Property')}
-Monthly Rent: ₦{target_user.get('rent_amount', 0)}
+Property: {property_name}
+Rent: ₦{target_user.get('rent_amount', 0)}
 
 One step remains: please log in and digitally sign your tenancy agreement to
 complete your assignment. Your tenancy will not be active until this is done.
@@ -2176,46 +1976,101 @@ complete your assignment. Your tenancy will not be active until this is done.
 Regards,
 Xtopus Team
 """
-                email_subject = "Xtopus - Please Sign Your Tenancy Agreement"
-            
-            template_params = {
-                'seller_email': target_user.get("email"),
-                'to_name': target_user.get('first_name', 'Tenant'),
-                'name': 'Xtopus Property Management',
-                'email': 'geocorpsys@gmail.com',
-                'message': email_body,
-                'subject': email_subject,
-                'product_name': target_user.get('assigned_property_name', 'Property')  # ← ADD THIS
-            }
-            
-            send_emailjs_notification(
-                target_user.get("email"),
-                email_subject,
-                email_body,
-                template_params
-            )
-            
-            return JSONResponse({
-                "success": True,
-                "activated": agreement_signed,
-                "message": (
-                    f"Tenant {user_id} activated successfully! Payment verified."
-                    if agreement_signed else
-                    f"Payment verified for {user_id}. They still need to sign the tenancy agreement before their tenancy is fully active."
-                )
-            })
-        else:
-            return JSONResponse(
-                status_code=500,
-                content={"success": False, "detail": "Failed to activate tenant"}
-            )
-            
+    send_emailjs_notification(target_user.get("email"), email_subject, email_body,
+                              {'to_name': target_user.get('first_name', 'Tenant'), 'product_name': property_name})
+
+    return JSONResponse({
+        "success": True,
+        "activated": agreement_signed,
+        "message": (f"Tenant {user_id} activated successfully! Payment verified." if agreement_signed else
+                    f"Payment verified for {user_id}. They still need to sign the tenancy agreement before their tenancy is fully active."),
+    })
+
+
+def _agreement_by_id(data: dict, agreement_id: str):
+    for a in data.get("agreements", []):
+        if agreement_id and (a.get("_id") == agreement_id or a.get("id") == agreement_id):
+            return a
+    return None
+
+
+# ============================================
+# CONFIRM PAYMENT MADE (the signed-in user reports an offline payment)
+# ============================================
+@router.post("/confirm_payment_made")
+async def confirm_payment_made(request: Request):
+    """The signed-in user reports a payment made outside Paystack. Users can
+    only report payments for themselves."""
+    try:
+        current_user = get_current_user(request)
+        if not current_user:
+            return JSONResponse(status_code=401, content={"success": False, "detail": "Not authenticated"})
+        body = await request.json()
+        requested_user = body.get("user_id")
+        if requested_user and requested_user != current_user.get("user_id"):
+            return JSONResponse(status_code=403, content={"success": False, "detail": "You can only confirm your own payments"})
+        return await _submit_offline_payment_notice(current_user, body.get("payment_reference"))
+    except Exception as e:
+        logger.error(f"Error confirming payment: {e}")
+        return JSONResponse(status_code=500, content={"success": False, "detail": "Failed to confirm payment"})
+
+
+# ============================================
+# NOTIFY PAYMENT MADE (tenant, keyed by agreement) - called by dashboard.html
+# ============================================
+@router.post("/notify_payment_made")
+async def notify_payment_made(request: Request):
+    try:
+        current_user = get_current_user(request)
+        if not current_user:
+            return JSONResponse(status_code=401, content={"success": False, "detail": "Not authenticated"})
+        body = await request.json()
+        agreement_id = body.get("agreement_id")
+        if agreement_id:
+            agreement = _agreement_by_id(db.get_data(), agreement_id)
+            if not agreement or agreement.get("tenant_id") != current_user.get("user_id"):
+                return JSONResponse(status_code=403, content={"success": False, "detail": "This agreement is not yours"})
+        return await _submit_offline_payment_notice(current_user, body.get("payment_reference"))
+    except Exception as e:
+        logger.error(f"Error in notify_payment_made: {e}")
+        return JSONResponse(status_code=500, content={"success": False, "detail": "Failed to submit payment notice"})
+
+
+# ============================================
+# VERIFY PAYMENT AND ACTIVATE TENANT (Admin)
+# ============================================
+@router.post("/verify_payment_and_activate")
+async def verify_payment_and_activate(request: Request):
+    try:
+        current_user = get_current_user(request)
+        if not current_user:
+            return JSONResponse(status_code=401, content={"success": False, "detail": "Not authenticated"})
+        body = await request.json()
+        return await _admin_verify_and_activate(current_user, body.get("user_id"),
+                                                body.get("payment_reference"), body.get("transaction_id"))
     except Exception as e:
         logger.error(f"Error verifying payment and activating: {e}")
-        return JSONResponse(
-            status_code=500,
-            content={"success": False, "detail": str(e)}
-        )
+        return JSONResponse(status_code=500, content={"success": False, "detail": "Failed to activate tenant"})
+
+
+# ============================================
+# CONFIRM PAYMENT AND ACTIVATE (Admin, keyed by agreement) - called by dashboard.html
+# ============================================
+@router.post("/confirm_payment_and_activate")
+async def confirm_payment_and_activate(request: Request):
+    try:
+        current_user = get_current_user(request)
+        if not current_user:
+            return JSONResponse(status_code=401, content={"success": False, "detail": "Not authenticated"})
+        body = await request.json()
+        agreement = _agreement_by_id(db.get_data(), body.get("agreement_id"))
+        if not agreement:
+            return JSONResponse(status_code=404, content={"success": False, "detail": "Agreement not found"})
+        return await _admin_verify_and_activate(current_user, agreement.get("tenant_id"), body.get("payment_reference"))
+    except Exception as e:
+        logger.error(f"Error in confirm_payment_and_activate: {e}")
+        return JSONResponse(status_code=500, content={"success": False, "detail": "Failed to activate tenant"})
+
 
 # ============================================
 # DELETE USER - Complete Fix
@@ -2528,7 +2383,7 @@ async def get_users_list(request: Request):
             )
         
         category = current_user.get("user_category", "")
-        if category not in ["Super Administrator", "Administrator", "Sub-Administrator", "Agent"]:
+        if category not in ["Super Administrator", "Administrator"]:
             return JSONResponse(
                 status_code=403,
                 content={"success": False, "detail": "Access denied"}
@@ -2536,7 +2391,7 @@ async def get_users_list(request: Request):
         
         users = db.get_collection("users")
         
-        # Return users with full details
+        # Return users with full details (never password hashes)
         user_list = []
         for u in users:
             # Determine tenant status display
@@ -2571,7 +2426,9 @@ async def get_users_list(request: Request):
                 "rental_end_date": u.get("rental_end_date", ""),
                 "created_at": u.get("created_at"),
                 "last_login": u.get("last_login"),
-                "created_by": u.get("created_by", "")
+                "created_by": u.get("created_by", ""),
+                "rent_amount": u.get("rent_amount", 0),
+                "payment_reference": u.get("offline_payment_reference") or u.get("payment_reference", "")
             })
         
         return JSONResponse({
@@ -2601,6 +2458,10 @@ async def get_user_details(request: Request, user_id: str):
                 content={"success": False, "detail": "Not authenticated"}
             )
         
+        if current_user.get("user_category") not in ["Super Administrator", "Administrator"] \
+                and user_id != current_user.get("user_id"):
+            return JSONResponse(status_code=403, content={"success": False, "detail": "Access denied"})
+
         users = db.get_collection("users")
         target_user = None
         for u in users:
@@ -2616,7 +2477,7 @@ async def get_user_details(request: Request, user_id: str):
         
         return JSONResponse({
             "success": True,
-            "user": target_user
+            "user": public_user(target_user)
         })
         
     except Exception as e:
@@ -2678,6 +2539,8 @@ async def get_all_users_for_dropdown(request: Request):
                 status_code=401,
                 content={"success": False, "detail": "Not authenticated"}
             )
+        if current_user.get("user_category") not in ["Super Administrator", "Administrator", "Sub-Administrator", "Agent"]:
+            return JSONResponse(status_code=403, content={"success": False, "detail": "Access denied"})
         
         all_users = db.get_collection("users")
         user_list = []
@@ -2721,6 +2584,8 @@ async def get_buildings(request: Request):
                 status_code=401,
                 content={"success": False, "detail": "Not authenticated"}
             )
+        if current_user.get("user_category") not in ["Super Administrator", "Administrator"]:
+            return JSONResponse(status_code=403, content={"success": False, "detail": "Access denied"})
         
         buildings = db.get_collection("buildings")
         return JSONResponse({"buildings": buildings})
@@ -2744,6 +2609,8 @@ async def get_properties(request: Request):
                 status_code=401,
                 content={"success": False, "detail": "Not authenticated"}
             )
+        if current_user.get("user_category") not in ["Super Administrator", "Administrator"]:
+            return JSONResponse(status_code=403, content={"success": False, "detail": "Access denied"})
         
         properties = db.get_collection("properties")
         return JSONResponse({"properties": properties})
@@ -2910,7 +2777,7 @@ async def create_building(
         existing_buildings = [b for b in buildings if b.get("created_by") == user_id]
         
         # Check if free user has reached limit
-        if payment_status == "free" and len(existing_buildings) >= 1:
+        if payment_status != "paid" and len(existing_buildings) >= 1:
             return JSONResponse(
                 status_code=403,
                 content={
@@ -2920,40 +2787,8 @@ async def create_building(
             )
         #End of the usage check
         
-        # Paid users have no limits, so skip the check for paid users
-
-        
-        # In create_property function, update the usage check:
-        # Count existing properties created by this user
-        properties = db.get_collection("properties")
-        existing_properties = [p for p in properties if p.get("created_by") == user_id]
-        
-        # Check if free user has reached limit
-        if payment_status == "free" and len(existing_properties) >= 1:
-            return JSONResponse(
-                status_code=403,
-                content={
-                    "success": False, 
-                    "detail": "Free plan users can only create 1 property. Please upgrade your plan to create more."
-                }
-            )
-        # Paid users have no limits
-        
-        # In request_tenant_assignment function, update the usage check:
-        # Count existing tenants assigned by this user
-        users = db.get_collection("users")
-        existing_tenants = [u for u in users if u.get("tenant_assigned_by") == user_id and u.get("user_category") == "Tenant"]
-        
-        # Check if free user has reached limit
-        if payment_status == "free" and len(existing_tenants) >= 1:
-            return JSONResponse(
-                status_code=403,
-                content={
-                    "success": False, 
-                    "detail": "Free plan users can only assign 1 tenant. Please upgrade your plan to assign more."
-                }
-            )
-        # Paid users have no limits
+        # (The property and tenant limit checks that were pasted here by mistake
+        # are removed: they blocked free admins from creating their building.)
         
         # Upload photos
         photo_urls = []
@@ -2969,9 +2804,10 @@ async def create_building(
         
        
         # Create building
+        building_id = new_id("building")
         building = {
-            "_id": f"building_{int(datetime.now().timestamp())}",
-            "id": f"building_{int(datetime.now().timestamp())}",
+            "_id": building_id,
+            "id": building_id,
             "name": name,
             "description": description,
             "address": address,
@@ -3135,7 +2971,7 @@ async def create_property(
         existing_properties = [p for p in properties if p.get("created_by") == user_id]
         
         # Check if free user has reached limit
-        if payment_status == "free" and len(existing_properties) >= 1:
+        if payment_status != "paid" and len(existing_properties) >= 1:
             return JSONResponse(
                 status_code=403,
                 content={
@@ -3171,9 +3007,10 @@ async def create_property(
                     logger.error(f"Failed to upload photo: {e}")
         
         # Create property
+        new_property_id = new_id("property")
         property_data = {
-            "_id": f"property_{int(datetime.now().timestamp())}",
-            "id": f"property_{int(datetime.now().timestamp())}",
+            "_id": new_property_id,
+            "id": new_property_id,
             "name": name,
             "description": description,
             "building_id": building_id,
@@ -3326,7 +3163,7 @@ async def create_multiple_properties(
         existing_properties = [p for p in all_properties if p.get("created_by") == user_id]
         
         # Check if free user has reached limit
-        if payment_status == "free" and len(existing_properties) + count > 1:
+        if payment_status != "paid" and len(existing_properties) + count > 1:
             return JSONResponse(
                 status_code=403,
                 content={
@@ -3348,9 +3185,10 @@ async def create_multiple_properties(
                 property_name = base_name
             
             # Create property
+            new_property_id = new_id("property")
             property_data = {
-                "_id": f"property_{int(datetime.now().timestamp())}_{i}",
-                "id": f"property_{int(datetime.now().timestamp())}_{i}",
+                "_id": new_property_id,
+                "id": new_property_id,
                 "name": property_name,
                 "description": description,
                 "building_id": building_id,
@@ -3624,392 +3462,15 @@ async def get_user_usage_counts(request: Request):
                 "buildings": buildings_count,
                 "properties": properties_count,
                 "tenants": tenants_count,
-                "max_buildings": 1 if payment_status == "free" else 999,
-                "max_properties": 1 if payment_status == "free" else 999,
-                "max_tenants": 1 if payment_status == "free" else 999,
-                "is_free": payment_status == "free"
+                "max_buildings": 1 if payment_status != "paid" else 999,
+                "max_properties": 1 if payment_status != "paid" else 999,
+                "max_tenants": 1 if payment_status != "paid" else 999,
+                "is_free": payment_status != "paid"
             }
         })
         
     except Exception as e:
         logger.error(f"Error getting user usage counts: {e}")
-        return JSONResponse(
-            status_code=500,
-            content={"success": False, "detail": str(e)}
-        )
-
-
-# ============================================
-# REQUEST ROLE UPGRADE (Regular User)
-# ============================================
-@router.post("/request_role_upgrade")
-async def request_role_upgrade(request: Request):
-    """Regular user requests to be upgraded to a higher role"""
-    try:
-        current_user = get_current_user(request)
-        if not current_user:
-            return JSONResponse(
-                status_code=401,
-                content={"success": False, "detail": "Not authenticated"}
-            )
-        
-        body = await request.json()
-        requested_role = body.get("requested_role")
-        reason = body.get("reason", "")
-        
-        if not requested_role:
-            return JSONResponse(
-                status_code=400,
-                content={"success": False, "detail": "Requested role is required"}
-            )
-        
-        # Only regular users can request upgrades
-        user_category = current_user.get("user_category", "User")
-        if user_category != "User":
-            return JSONResponse(
-                status_code=400,
-                content={"success": False, "detail": "Only regular users can request role upgrades"}
-            )
-        
-        # Valid roles to upgrade to
-        valid_roles = ["Administrator", "Sub-Administrator", "Agent", "Tenant"]
-        if requested_role not in valid_roles:
-            return JSONResponse(
-                status_code=400,
-                content={"success": False, "detail": f"Invalid role. Must be one of: {', '.join(valid_roles)}"}
-            )
-        
-        # Check if there's already a pending request
-        users = db.get_collection("users")
-        target_user = None
-        for u in users:
-            if u.get("user_id") == current_user.get("user_id"):
-                target_user = u
-                break
-        
-        if target_user.get("role_upgrade_request"):
-            return JSONResponse(
-                status_code=400,
-                content={"success": False, "detail": "You already have a pending role upgrade request"}
-            )
-        
-        # Create the request
-        target_user["role_upgrade_request"] = {
-            "requested_role": requested_role,
-            "reason": reason,
-            "status": "pending",
-            "requested_at": datetime.now().isoformat(),
-            "request_id": f"upgrade_{int(datetime.now().timestamp())}"
-        }
-        
-        success = db.update_collection_item("users", target_user.get("_id"), target_user)
-        
-        if success:
-            # Notify all administrators
-            admins = [u for u in users if u.get("user_category") in ["Super Administrator", "Administrator"]]
-            for admin in admins:
-                create_notification(
-                    admin.get("user_id"),
-                    "role_upgrade_request",
-                    f"📋 {current_user.get('user_id')} has requested to be upgraded to {requested_role}. Reason: {reason}",
-                    {
-                        "user_id": current_user.get("user_id"),
-                        "requested_role": requested_role,
-                        "reason": reason,
-                        "request_id": target_user["role_upgrade_request"]["request_id"]
-                    }
-                )
-                
-                # Send email to admins
-                email_body = f"""
-Hello {admin.get('first_name', 'Admin')},
-
-A user has requested a role upgrade.
-
-User: {current_user.get('user_id')} ({current_user.get('first_name')} {current_user.get('last_name')})
-Requested Role: {requested_role}
-Reason: {reason}
-
-Please login to review and approve or reject this request.
-
-Regards,
-Xtopus Team
-"""
-                template_params = {
-                    'seller_email': admin.get("email"),
-                    'to_name': admin.get('first_name', 'Admin'),
-                    'name': 'Xtopus Property Management',
-                    'email': 'geocorpsys@gmail.com',
-                    'message': email_body,
-                    'subject': "Xtopus - Role Upgrade Request",
-                    'product_name': "Role Upgrade"
-                }
-                send_emailjs_notification(
-                    admin.get("email"),
-                    "Xtopus - Role Upgrade Request",
-                    email_body,
-                    template_params
-                )
-            
-            # Notify the user
-            create_notification(
-                current_user.get("user_id"),
-                "role_upgrade_submitted",
-                f"Your request to become a {requested_role} has been submitted. Awaiting administrator approval."
-            )
-            
-            return JSONResponse({
-                "success": True,
-                "message": f"Your request to become a {requested_role} has been submitted. Awaiting administrator approval.",
-                "request_id": target_user["role_upgrade_request"]["request_id"]
-            })
-        else:
-            return JSONResponse(
-                status_code=500,
-                content={"success": False, "detail": "Failed to submit request"}
-            )
-            
-    except Exception as e:
-        logger.error(f"Error requesting role upgrade: {e}")
-        return JSONResponse(
-            status_code=500,
-            content={"success": False, "detail": str(e)}
-        )
-
-
-# ============================================
-# GET ROLE UPGRADE REQUESTS (Admin)
-# ============================================
-@router.get("/get_role_upgrade_requests")
-async def get_role_upgrade_requests(request: Request):
-    """Administrators get all pending role upgrade requests"""
-    try:
-        current_user = get_current_user(request)
-        if not current_user:
-            return JSONResponse(
-                status_code=401,
-                content={"success": False, "detail": "Not authenticated"}
-            )
-        
-        category = current_user.get("user_category", "")
-        if category not in ["Super Administrator", "Administrator"]:
-            return JSONResponse(
-                status_code=403,
-                content={"success": False, "detail": "Access denied"}
-            )
-        
-        users = db.get_collection("users")
-        requests = []
-        
-        for u in users:
-            upgrade_req = u.get("role_upgrade_request")
-            if upgrade_req and upgrade_req.get("status") == "pending":
-                requests.append({
-                    "user_id": u.get("user_id"),
-                    "first_name": u.get("first_name"),
-                    "last_name": u.get("last_name"),
-                    "email": u.get("email"),
-                    "requested_role": upgrade_req.get("requested_role"),
-                    "reason": upgrade_req.get("reason", ""),
-                    "requested_at": upgrade_req.get("requested_at"),
-                    "request_id": upgrade_req.get("request_id")
-                })
-        
-        return JSONResponse({
-            "success": True,
-            "requests": requests,
-            "count": len(requests)
-        })
-        
-    except Exception as e:
-        logger.error(f"Error getting role upgrade requests: {e}")
-        return JSONResponse(
-            status_code=500,
-            content={"success": False, "detail": str(e)}
-        )
-
-
-# ============================================
-# APPROVE/REJECT ROLE UPGRADE (Admin)
-# ============================================
-@router.post("/process_role_upgrade")
-async def process_role_upgrade(request: Request):
-    """Administrator approves or rejects a role upgrade request"""
-    try:
-        current_user = get_current_user(request)
-        if not current_user:
-            return JSONResponse(
-                status_code=401,
-                content={"success": False, "detail": "Not authenticated"}
-            )
-        
-        category = current_user.get("user_category", "")
-        if category not in ["Super Administrator", "Administrator"]:
-            return JSONResponse(
-                status_code=403,
-                content={"success": False, "detail": "Access denied"}
-            )
-        
-        body = await request.json()
-        user_id = body.get("user_id")
-        action = body.get("action")  # "approve" or "reject"
-        requested_role = body.get("requested_role")
-        
-        if not user_id or not action:
-            return JSONResponse(
-                status_code=400,
-                content={"success": False, "detail": "User ID and action are required"}
-            )
-        
-        users = db.get_collection("users")
-        target_user = None
-        target_index = -1
-        
-        for idx, u in enumerate(users):
-            if u.get("user_id") == user_id:
-                target_user = u
-                target_index = idx
-                break
-        
-        if not target_user:
-            return JSONResponse(
-                status_code=404,
-                content={"success": False, "detail": "User not found"}
-            )
-        
-        upgrade_req = target_user.get("role_upgrade_request")
-        if not upgrade_req or upgrade_req.get("status") != "pending":
-            return JSONResponse(
-                status_code=400,
-                content={"success": False, "detail": "No pending upgrade request found for this user"}
-            )
-        
-        if action == "approve":
-            new_role = upgrade_req.get("requested_role")
-            if not new_role:
-                return JSONResponse(
-                    status_code=400,
-                    content={"success": False, "detail": "No requested role found"}
-                )
-            
-            # Update the user's role
-            target_user["user_category"] = new_role
-            target_user["role_upgrade_request"]["status"] = "approved"
-            target_user["role_upgrade_request"]["processed_by"] = current_user.get("user_id")
-            target_user["role_upgrade_request"]["processed_at"] = datetime.now().isoformat()
-            target_user["upgraded_by"] = current_user.get("user_id")
-            target_user["upgraded_at"] = datetime.now().isoformat()
-            
-            # If upgrading to Tenant, set appropriate fields
-            if new_role == "Tenant":
-                target_user["tenant_status"] = "active"
-                target_user["activity_status"] = "Active"
-            
-            message = f"User {user_id} has been upgraded to {new_role} by {current_user.get('user_id')}"
-            
-            # Notify the user
-            create_notification(
-                user_id,
-                "role_upgrade_approved",
-                f"🎉 Your request to become a {new_role} has been APPROVED by {current_user.get('user_id')}!"
-            )
-            
-            # Send email to the user
-            email_body = f"""
-Hello {target_user.get('first_name', 'User')},
-
-🎉 Congratulations! Your request to become a {new_role} has been APPROVED.
-
-You can now login and access your new role features.
-
-Regards,
-Xtopus Team
-"""
-            template_params = {
-                'seller_email': target_user.get("email"),
-                'to_name': target_user.get('first_name', 'User'),
-                'name': 'Xtopus Property Management',
-                'email': 'geocorpsys@gmail.com',
-                'message': email_body,
-                'subject': f"Xtopus - Role Upgrade Approved: {new_role}",
-                'product_name': "Role Upgrade"
-            }
-            send_emailjs_notification(
-                target_user.get("email"),
-                f"Xtopus - Role Upgrade Approved: {new_role}",
-                email_body,
-                template_params
-            )
-            
-        elif action == "reject":
-            target_user["role_upgrade_request"]["status"] = "rejected"
-            target_user["role_upgrade_request"]["processed_by"] = current_user.get("user_id")
-            target_user["role_upgrade_request"]["processed_at"] = datetime.now().isoformat()
-            target_user["role_upgrade_request"]["rejection_reason"] = body.get("reason", "No reason provided")
-            
-            message = f"User {user_id}'s role upgrade request has been rejected by {current_user.get('user_id')}"
-            
-            # Notify the user
-            create_notification(
-                user_id,
-                "role_upgrade_rejected",
-                f"❌ Your request to become a {upgrade_req.get('requested_role')} has been REJECTED by {current_user.get('user_id')}."
-            )
-            
-            # Send email to the user
-            email_body = f"""
-Hello {target_user.get('first_name', 'User')},
-
-Your request to become a {upgrade_req.get('requested_role')} has been REJECTED.
-
-Reason: {body.get('reason', 'No reason provided')}
-
-If you have any questions, please contact support.
-
-Regards,
-Xtopus Team
-"""
-            template_params = {
-                'seller_email': target_user.get("email"),
-                'to_name': target_user.get('first_name', 'User'),
-                'name': 'Xtopus Property Management',
-                'email': 'geocorpsys@gmail.com',
-                'message': email_body,
-                'subject': "Xtopus - Role Upgrade Rejected",
-                'product_name': "Role Upgrade"
-            }
-            send_emailjs_notification(
-                target_user.get("email"),
-                "Xtopus - Role Upgrade Rejected",
-                email_body,
-                template_params
-            )
-        else:
-            return JSONResponse(
-                status_code=400,
-                content={"success": False, "detail": "Invalid action. Use 'approve' or 'reject'"}
-            )
-        
-        # Update the user in the database
-        data = db.get_data()
-        data["users"][target_index] = target_user
-        success = db.update_data(data)
-        
-        if success:
-            return JSONResponse({
-                "success": True,
-                "message": message,
-                "user_id": user_id,
-                "new_role": target_user.get("user_category") if action == "approve" else upgrade_req.get("requested_role")
-            })
-        else:
-            return JSONResponse(
-                status_code=500,
-                content={"success": False, "detail": "Failed to process request"}
-            )
-            
-    except Exception as e:
-        logger.error(f"Error processing role upgrade: {e}")
         return JSONResponse(
             status_code=500,
             content={"success": False, "detail": str(e)}
@@ -4047,7 +3508,7 @@ async def get_user_payment_status(request: Request):
         tenants_count = len([u for u in users if u.get("tenant_assigned_by") == user_id and u.get("user_category") == "Tenant"])
         
         # Determine if user is on free plan and has reached limits
-        is_free = payment_status == "free"
+        is_free = payment_status != "paid"
         
         # For Administrators and Sub-Administrators on free plan, show upgrade option
         # Super Administrators on free plan should also be able to upgrade
@@ -4152,7 +3613,7 @@ async def get_payment_plans(request: Request):
         }
         
         # Only show plans that the user can purchase
-        if payment_status != "free":
+        if payment_status == "paid":
             # Paid users see their current plan only
             current_plan = current_user.get("plan_type", "monthly")
             return JSONResponse({
@@ -4180,110 +3641,44 @@ async def get_payment_plans(request: Request):
             status_code=500,
             content={"success": False, "detail": str(e)}
         )    
-# Add or update the upgrade_user_plan endpoint to use Paystack reference:
-
+# ============================================
+# UPGRADE USER PLAN (after a Paystack plan payment)
+# ============================================
 @router.post("/upgrade_user_plan")
 async def upgrade_user_plan(request: Request):
-    """Upgrade a user from free to paid plan (called after Paystack verification)"""
+    """Upgrade the signed-in user's plan from a Paystack payment reference.
+    The reference must be a plan_upgrade transaction this user started; the
+    payment is re-verified with Paystack (status, currency, full amount) and
+    can only be applied once. Body 'amount' / 'plan_type' are ignored."""
     try:
         current_user = get_current_user(request)
         if not current_user:
-            return JSONResponse(
-                status_code=401,
-                content={"success": False, "detail": "Not authenticated"}
-            )
-        
+            return JSONResponse(status_code=401, content={"success": False, "detail": "Not authenticated"})
+
         body = await request.json()
-        payment_reference = body.get("payment_reference")
-        amount = body.get("amount")
-        plan_type = body.get("plan_type", "monthly")
-        
-        if not payment_reference:
-            return JSONResponse(
-                status_code=400,
-                content={"success": False, "detail": "Payment reference is required"}
-            )
-        
-        # Verify payment with Paystack
-        import requests
-        PAYSTACK_SECRET_KEY = os.getenv('PAYSTACK_SECRET_KEY', 'sk_test_xxx')
-        
-        headers = {
-            "Authorization": f"Bearer {PAYSTACK_SECRET_KEY}",
-            "Content-Type": "application/json"
-        }
-        
-        verify_response = requests.get(
-            f"https://api.paystack.co/transaction/verify/{payment_reference}",
-            headers=headers,
-            timeout=30
-        )
-        
-        if verify_response.status_code != 200:
-            return JSONResponse(
-                status_code=500,
-                content={"success": False, "detail": "Failed to verify payment with Paystack"}
-            )
-        
-        verify_data = verify_response.json()
-        if not verify_data.get("status"):
-            return JSONResponse(
-                status_code=400,
-                content={"success": False, "detail": "Payment verification failed"}
-            )
-        
-        # Update user's payment status
-        users = db.get_collection("users")
-        target_user = None
-        for u in users:
-            if u.get("user_id") == current_user.get("user_id"):
-                target_user = u
-                break
-        
-        if not target_user:
-            return JSONResponse(
-                status_code=404,
-                content={"success": False, "detail": "User not found"}
-            )
-        
-        target_user["payment_status"] = "paid"
-        target_user["plan_type"] = plan_type
-        target_user["upgraded_at"] = datetime.now().isoformat()
-        target_user["payment_reference"] = payment_reference
-        target_user["upgrade_amount"] = amount or (15000 if plan_type == "monthly" else 162000)
-        
-        # Set expiry
-        from datetime import timedelta
-        if plan_type == "monthly":
-            target_user["plan_expiry"] = (datetime.now() + timedelta(days=30)).isoformat()
-        else:
-            target_user["plan_expiry"] = (datetime.now() + timedelta(days=365)).isoformat()
-        
-        success = db.update_collection_item("users", target_user.get("_id"), target_user)
-        
-        if success:
-            create_notification(
-                current_user.get("user_id"),
-                "plan_upgraded",
-                f"🎉 Your plan has been upgraded to PAID ({plan_type})! You now have unlimited access."
-            )
-            
-            return JSONResponse({
-                "success": True,
-                "message": "Plan upgraded successfully! You now have unlimited access."
-            })
-        else:
-            return JSONResponse(
-                status_code=500,
-                content={"success": False, "detail": "Failed to upgrade plan"}
-            )
-            
+        reference = (body.get("payment_reference") or "").strip()
+        if not reference:
+            return JSONResponse(status_code=400, content={"success": False, "detail": "Payment reference is required"})
+
+        txn = next((t for t in db.get_collection("transactions") if t.get("reference") == reference), None)
+        if not txn or txn.get("user_id") != current_user.get("user_id") or txn.get("payment_type") != "plan_upgrade":
+            return JSONResponse(status_code=400, content={"success": False, "detail": "No plan payment with this reference was found on your account"})
+
+        from routers.payments import finalize_transaction
+        try:
+            outcome = await finalize_transaction(reference)
+        except ValueError as e:
+            return JSONResponse(status_code=400, content={"success": False, "detail": str(e)})
+
+        if outcome["status"] == "already_processed":
+            return JSONResponse({"success": True, "message": "This payment has already been applied to your plan."})
+        return JSONResponse({"success": True, "message": "Plan upgraded successfully! You now have unlimited access."})
+
     except Exception as e:
         logger.error(f"Error upgrading plan: {e}")
-        return JSONResponse(
-            status_code=500,
-            content={"success": False, "detail": str(e)}
-        )    
+        return JSONResponse(status_code=500, content={"success": False, "detail": "Failed to upgrade plan"})
+
+
 
 # Add these endpoints to admin.py
 
@@ -4813,13 +4208,9 @@ async def get_complaints_report(request: Request):
         complaints = db.get_collection("complaints")
         
         # If Administrator, only show complaints for their properties
-        if category == "Administrator":
-            user_id = current_user.get("user_id")
-            # Get properties created by this admin
-            properties = db.get_collection("properties")
-            admin_property_ids = [p.get("_id") for p in properties if p.get("created_by") == user_id]
-            # Filter complaints for these properties
-            complaints = [c for c in complaints if c.get("property_id") in admin_property_ids]
+        managed = _managed_property_ids(current_user, db.get_data())
+        if managed is not None:
+            complaints = [c for c in complaints if c.get("property_id") in managed]
         
         # Sort by created_at descending
         complaints.sort(key=lambda x: x.get("created_at", ""), reverse=True)
@@ -4860,8 +4251,10 @@ async def get_rents_due_report(request: Request):
         current_month = today.month
         current_year = today.year
         
-        users = db.get_collection("users")
-        properties = db.get_collection("properties")
+        data = db.get_data()
+        users = data.get("users", [])
+        properties = data.get("properties", [])
+        managed = _managed_property_ids(current_user, data)
         
         # Build property lookup
         property_map = {}
@@ -4872,6 +4265,8 @@ async def get_rents_due_report(request: Request):
         
         for user in users:
             if user.get("user_category") == "Tenant" and user.get("tenant_status") == "active":
+                if managed is not None and user.get("assigned_property_id") not in managed:
+                    continue
                 rental_end = user.get("rental_end_date")
                 if rental_end:
                     try:
@@ -4926,8 +4321,10 @@ async def get_pending_rents_report(request: Request):
         
         today = datetime.now().date()
         
-        users = db.get_collection("users")
-        properties = db.get_collection("properties")
+        data = db.get_data()
+        users = data.get("users", [])
+        properties = data.get("properties", [])
+        managed = _managed_property_ids(current_user, data)
         
         # Build property lookup
         property_map = {}
@@ -4938,6 +4335,8 @@ async def get_pending_rents_report(request: Request):
         
         for user in users:
             if user.get("user_category") == "Tenant" and user.get("tenant_status") == "active":
+                if managed is not None and user.get("assigned_property_id") not in managed:
+                    continue
                 rental_end = user.get("rental_end_date")
                 if rental_end:
                     try:
@@ -4999,9 +4398,11 @@ async def get_paid_rents_report(request: Request):
         current_month = today.month
         current_year = today.year
         
-        payments = db.get_collection("payments")
-        users = db.get_collection("users")
-        properties = db.get_collection("properties")
+        data = db.get_data()
+        payments = data.get("payments", [])
+        users = data.get("users", [])
+        properties = data.get("properties", [])
+        managed = _managed_property_ids(current_user, data)
         
         # Build lookups
         user_map = {}
@@ -5015,6 +4416,10 @@ async def get_paid_rents_report(request: Request):
         paid_rents = []
         
         for payment in payments:
+            if payment.get("payment_type") == "plan_upgrade":
+                continue  # subscription fees are not rent
+            if managed is not None and payment.get("property_id") not in managed:
+                continue
             if payment.get("status") == "verified":
                 created_at = payment.get("created_at")
                 if created_at:
@@ -5030,7 +4435,7 @@ async def get_paid_rents_report(request: Request):
                                 "user_id": user_id,
                                 "property_name": property_name,
                                 "amount": payment.get("amount", 0),
-                                "payment_reference": payment.get("payment_reference", "N/A"),
+                                "payment_reference": payment.get("payment_reference") or payment.get("reference") or "N/A",
                                 "paid_date": created_at,
                                 "status": "paid"
                             })
@@ -5079,10 +4484,12 @@ async def get_additional_expenses_report(request: Request):
         data = db.get_data()
         expenses = data.get("expenses", [])
         
-        # If Administrator, filter expenses they created
-        if category == "Administrator":
-            user_id = current_user.get("user_id")
-            expenses = [e for e in expenses if e.get("created_by") == user_id]
+        # Administrators: expenses they recorded or for complaints on their properties
+        managed = _managed_property_ids(current_user, data)
+        if managed is not None:
+            complaint_property = {c.get("_id"): c.get("property_id") for c in data.get("complaints", [])}
+            expenses = [e for e in expenses if e.get("created_by") == current_user.get("user_id")
+                        or complaint_property.get(e.get("complaint_id")) in managed]
         
         # Sort by created_at descending
         expenses.sort(key=lambda x: x.get("created_at", ""), reverse=True)
@@ -5122,10 +4529,18 @@ async def get_profit_loss_report(request: Request):
                 content={"success": False, "detail": "Access denied"}
             )
         
-        # Get data
-        payments = db.get_collection("payments")
+        # Get data (Administrators: only their own properties' rent and expenses;
+        # the Super Administrator also sees subscription income)
         data = db.get_data()
+        managed = _managed_property_ids(current_user, data)
+        payments = data.get("payments", [])
         expenses = data.get("expenses", [])
+        if managed is not None:
+            complaint_property = {c.get("_id"): c.get("property_id") for c in data.get("complaints", [])}
+            payments = [p for p in payments if p.get("payment_type") != "plan_upgrade"
+                        and p.get("property_id") in managed]
+            expenses = [e for e in expenses if e.get("created_by") == current_user.get("user_id")
+                        or complaint_property.get(e.get("complaint_id")) in managed]
         
         # Calculate total income (verified payments)
         total_income = sum(p.get("amount", 0) for p in payments if p.get("status") == "verified")
@@ -5143,7 +4558,7 @@ async def get_profit_loss_report(request: Request):
         for p in payments:
             if p.get("status") == "verified":
                 records.append({
-                    "category": "Rent Income",
+                    "category": "Subscription Income" if p.get("payment_type") == "plan_upgrade" else "Rent Income",
                     "description": f"Payment from {p.get('user_id', 'Unknown')}",
                     "amount": p.get("amount", 0),
                     "type": "income",
@@ -5204,13 +4619,16 @@ async def get_agents_report(request: Request):
                 content={"success": False, "detail": "Access denied"}
             )
         
-        users = db.get_collection("users")
+        data = db.get_data()
+        users = data.get("users", [])
+        properties = data.get("properties", [])
         agents = []
         
         for u in users:
             if u.get("user_category") == "Agent":
+                if category == "Administrator" and u.get("created_by") != current_user.get("user_id"):
+                    continue
                 # Get agent's property count
-                properties = db.get_collection("properties")
                 property_count = len([p for p in properties if p.get("created_by") == u.get("user_id")])
                 
                 # Get tenant count assigned by this agent
@@ -5539,7 +4957,7 @@ async def reset_database(request: Request):
         
         # Add a reset log entry as a notification for the Super Admin
         reset_notification = {
-            "_id": f"notif_reset_{int(datetime.now().timestamp())}",
+            "_id": new_id("notif_reset"),
             "user_id": user_id,
             "type": "db_reset",
             "message": f"🗄️ Database was reset by {user_id} at {datetime.now().isoformat()}. All data has been cleared.",
@@ -5580,6 +4998,13 @@ async def reset_database(request: Request):
 # ============================================
 # GET APPROVERS FOR ROLE UPGRADE
 # ============================================
+APPROVAL_HIERARCHY = {
+    "Agent": ["Sub-Administrator", "Administrator", "Super Administrator"],
+    "Sub-Administrator": ["Administrator", "Super Administrator"],
+    "Administrator": ["Super Administrator"],
+}
+
+
 @router.get("/get_approvers_for_upgrade")
 async def get_approvers_for_upgrade(request: Request):
     """Get list of users who can approve role upgrade requests"""
@@ -5604,7 +5029,7 @@ async def get_approvers_for_upgrade(request: Request):
         # Get all users with roles that can approve: Super Admin, Admin, Sub-Admin, Agent
         for u in users:
             user_category = u.get("user_category", "")
-            if user_category in ["Super Administrator", "Administrator", "Sub-Administrator", "Agent"]:
+            if user_category in ["Super Administrator", "Administrator", "Sub-Administrator"]:
                 # Don't include the current user
                 if u.get("user_id") == current_user.get("user_id"):
                     continue
@@ -5662,27 +5087,29 @@ async def request_role_upgrade(request: Request):
                 content={"success": False, "detail": "Requested role is required"}
             )
         
-        if not approver_id:
-            return JSONResponse(
-                status_code=400,
-                content={"success": False, "detail": "Please select an approver for this request"}
-            )
-        
-        # Valid roles to upgrade to
-        valid_roles = ["Tenant", "Agent", "Sub-Administrator", "Administrator"]
+        # Valid roles to upgrade to. "Tenant" is not requestable: becoming a
+        # tenant must go through the tenant assignment flow (property,
+        # approval, payment and a signed agreement).
+        valid_roles = ["Agent", "Sub-Administrator", "Administrator"]
         if requested_role not in valid_roles:
             return JSONResponse(
                 status_code=400,
                 content={"success": False, "detail": f"Invalid role. Must be one of: {', '.join(valid_roles)}"}
             )
         
-        # Verify the approver exists and has the right role
+        # Verify the approver (optional: without one, any user allowed by the
+        # hierarchy can decide - the older dashboard form sends no approver)
         users = db.get_collection("users")
-        approver = None
-        for u in users:
-            if u.get("user_id") == approver_id:
-                approver = u
-                break
+        allowed_approvers = APPROVAL_HIERARCHY.get(requested_role, [])
+        if not approver_id:
+            approver = {"user_id": None, "first_name": "Any eligible", "last_name": "approver",
+                        "user_category": allowed_approvers[-1]}
+        else:
+            approver = None
+            for u in users:
+                if u.get("user_id") == approver_id:
+                    approver = u
+                    break
         
         if not approver:
             return JSONResponse(
@@ -5697,12 +5124,7 @@ async def request_role_upgrade(request: Request):
         # Agent requests can be approved by Sub-Admin, Admin, Super Admin
         # Sub-Admin requests can be approved by Admin, Super Admin
         # Admin requests can only be approved by Super Admin
-        approval_hierarchy = {
-            "Tenant": ["Agent", "Sub-Administrator", "Administrator", "Super Administrator"],
-            "Agent": ["Sub-Administrator", "Administrator", "Super Administrator"],
-            "Sub-Administrator": ["Administrator", "Super Administrator"],
-            "Administrator": ["Super Administrator"]
-        }
+        approval_hierarchy = APPROVAL_HIERARCHY
         
         allowed_approvers = approval_hierarchy.get(requested_role, [])
         if approver_category not in allowed_approvers:
@@ -5718,14 +5140,15 @@ async def request_role_upgrade(request: Request):
                 target_user = u
                 break
         
-        if target_user.get("role_upgrade_request"):
+        existing_req = target_user.get("role_upgrade_request") or {}
+        if existing_req.get("status") == "pending":
             return JSONResponse(
                 status_code=400,
                 content={"success": False, "detail": "You already have a pending role upgrade request"}
             )
         
         # Create the request
-        request_id = f"upgrade_{int(datetime.now().timestamp())}"
+        request_id = new_id("upgrade")
         target_user["role_upgrade_request"] = {
             "request_id": request_id,
             "requested_role": requested_role,
@@ -5741,7 +5164,11 @@ async def request_role_upgrade(request: Request):
         success = db.update_collection_item("users", target_user.get("_id"), target_user)
         
         if success:
-            # Notify the approver
+            # Notify the approver (or, with none chosen, everyone eligible)
+            for eligible in ([] if approver_id else [u for u in users if u.get("user_category") in allowed_approvers]):
+                create_notification(eligible.get("user_id"), "role_upgrade_request",
+                                    f"📋 {current_user.get('user_id')} has requested to be upgraded to {requested_role}. Reason: {reason}",
+                                    {"user_id": current_user.get("user_id"), "requested_role": requested_role, "request_id": request_id})
             create_notification(
                 approver_id,
                 "role_upgrade_request",
@@ -5754,8 +5181,8 @@ async def request_role_upgrade(request: Request):
                 }
             )
             
-            # Also notify all higher-level admins
-            for u in users:
+            # Also notify all higher-level admins (when a specific approver was chosen)
+            for u in (users if approver_id else []):
                 if u.get("user_category") in ["Super Administrator", "Administrator"] and u.get("user_id") != approver_id:
                     create_notification(
                         u.get("user_id"),
@@ -5830,24 +5257,9 @@ async def get_role_upgrade_requests(request: Request):
                 requested_role = upgrade_req.get("requested_role", "")
                 approver_id = upgrade_req.get("approver_id", "")
                 
-                # Determine if this request is visible to the current user
-                is_visible = False
-                
-                # Super Admin and Admin can see all requests
-                if user_category in ["Super Administrator", "Administrator"]:
-                    is_visible = True
-                # Sub-Admin can see requests for Tenant and Agent (not Sub-Admin or Admin)
-                elif user_category == "Sub-Administrator":
-                    if requested_role in ["Tenant", "Agent"]:
-                        is_visible = True
-                # Agent can only see Tenant requests
-                elif user_category == "Agent":
-                    if requested_role == "Tenant":
-                        is_visible = True
-                
-                # Also show if the user is the approver
-                if approver_id == user_id:
-                    is_visible = True
+                # Visible only to roles allowed to approve this request
+                is_visible = user_category in APPROVAL_HIERARCHY.get(requested_role, []) or (
+                    requested_role not in APPROVAL_HIERARCHY and user_category in ["Super Administrator", "Administrator"])
                 
                 if is_visible:
                     requests.append({
@@ -5943,24 +5355,16 @@ async def process_role_upgrade(request: Request):
         approver_id = upgrade_req.get("approver_id")
         requested_role_from_req = upgrade_req.get("requested_role")
         
-        # Determine if user can process this request
-        can_process = False
-        
-        # Super Admin and Admin can process any request
-        if user_category in ["Super Administrator", "Administrator"]:
-            can_process = True
-        # Sub-Admin can process Tenant and Agent requests
-        elif user_category == "Sub-Administrator":
-            if requested_role_from_req in ["Tenant", "Agent"]:
-                can_process = True
-        # Agent can only process Tenant requests
-        elif user_category == "Agent":
-            if requested_role_from_req == "Tenant":
-                can_process = True
-        
-        # Also allow if the user is the designated approver
-        if approver_id == user_id:
-            can_process = True
+        # Only roles allowed by the hierarchy may decide (an Administrator can
+        # no longer approve someone to Administrator; being the named approver
+        # doesn't bypass the hierarchy either)
+        can_process = user_category in APPROVAL_HIERARCHY.get(requested_role_from_req, [])
+        if requested_role_from_req not in APPROVAL_HIERARCHY:
+            # Old requests for roles that can no longer be granted this way
+            # (e.g. "Tenant") can only be rejected, by an administrator.
+            if action == "approve":
+                return JSONResponse(status_code=400, content={"success": False, "detail": f"'{requested_role_from_req}' can't be granted by role upgrade. Please reject this request."})
+            can_process = user_category in ["Super Administrator", "Administrator"]
         
         if not can_process:
             return JSONResponse(
@@ -5984,10 +5388,10 @@ async def process_role_upgrade(request: Request):
             target_user["payment_status"] = approver_payment_status
             target_user["inherited_paid_status"] = approver_payment_status == "paid"
             
-            # If upgrading to Tenant, set appropriate fields
-            if new_role == "Tenant":
-                target_user["tenant_status"] = "active"
-                target_user["activity_status"] = "Active"
+            # The approver becomes the new staff member's parent, so the
+            # hierarchy (team views, escalation, plan inheritance) works
+            target_user["created_by"] = user_id
+            target_user["created_by_name"] = f"{current_user.get('first_name', '')} {current_user.get('last_name', '')}".strip() or user_id
             
             # Add to the approver's list of upgraded users
             if "upgraded_users" not in current_user:

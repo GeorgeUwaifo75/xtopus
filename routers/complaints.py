@@ -6,22 +6,34 @@ import logging
 import uuid
 import threading
 import time
+import os
+import tempfile
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
 from database import db
 from security import security
+from notify import send_emailjs_notification, create_notification
+from access import can_manage_property, find_property
+from database import new_id
 
 # ============================================
 # ESCALATION CHECKER (Background Thread)
 # ============================================
 
+# How often to look for complaints to escalate. The threshold is 3 days, so a
+# check every 10 minutes is plenty and saves data-store requests.
+ESCALATION_CHECK_SECONDS = int(os.getenv("ESCALATION_CHECK_SECONDS", "600"))
+_escalation_started = False
+_escalation_lock_file = None
+
+
 def check_and_escalate_complaints():
     """Background task to check for complaints that need escalation after 3 days"""
     while True:
         try:
-            time.sleep(60)
+            time.sleep(ESCALATION_CHECK_SECONDS)
             logger.info("Checking for complaints that need escalation...")
             
             complaints = db.get_collection("complaints")
@@ -114,6 +126,24 @@ def check_and_escalate_complaints():
             logger.error(f"Error in escalation checker: {e}")
 
 def start_escalation_checker():
+    """Start the checker once per machine. With several worker processes,
+    each used to run its own copy and send duplicate escalations; an
+    exclusive file lock now lets only the first process run it."""
+    global _escalation_started, _escalation_lock_file
+    if _escalation_started:
+        return
+    try:
+        import fcntl
+        lock_path = os.path.join(tempfile.gettempdir(), "xtopus_escalation.lock")
+        _escalation_lock_file = open(lock_path, "w")
+        fcntl.flock(_escalation_lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        logger.info("Escalation checker already running in another process")
+        return
+    except Exception as e:
+        # fcntl is unavailable on Windows; there we run a single process anyway
+        logger.warning(f"Escalation lock unavailable ({e}); starting checker without it")
+    _escalation_started = True
     thread = threading.Thread(target=check_and_escalate_complaints, daemon=True)
     thread.start()
     logger.info("Escalation checker started")
@@ -132,25 +162,6 @@ def get_current_user(request: Request):
         return None
     return user_data
 
-def create_notification(user_id: str, notification_type: str, message: str, related_data: dict = None):
-    """Create a notification for a user"""
-    data = db.get_data()
-    if "notifications" not in data:
-        data["notifications"] = []
-    
-    notification = {
-        "_id": f"notif_{int(datetime.now().timestamp())}_{user_id}_{uuid.uuid4().hex[:6]}",
-        "user_id": user_id,
-        "type": notification_type,
-        "message": message,
-        "related_data": related_data or {},
-        "read": False,
-        "created_at": datetime.now().isoformat()
-    }
-    data["notifications"].append(notification)
-    db.update_data(data)
-    return True
-
 def record_expense(description: str, amount: float, category: str, complaint_id: str, created_by: str):
     """Record an expense for P&L reporting"""
     data = db.get_data()
@@ -158,7 +169,7 @@ def record_expense(description: str, amount: float, category: str, complaint_id:
         data["expenses"] = []
     
     expense = {
-        "_id": f"exp_{int(datetime.now().timestamp())}_{uuid.uuid4().hex[:6]}",
+        "_id": new_id("exp"),
         "description": description,
         "amount": amount,
         "category": category,
@@ -170,6 +181,26 @@ def record_expense(description: str, amount: float, category: str, complaint_id:
     data["expenses"].append(expense)
     db.update_data(data)
     return True
+
+def allowed_assignee_ids(tenant: dict, users: list, properties: list) -> set:
+    """Staff who may handle this tenant's complaints: the property's creator,
+    the creator's parent (e.g. the Admin over an Agent), staff the creator
+    created, and Super Administrators. Not every Administrator in the system."""
+    staff_roles = ["Agent", "Sub-Administrator", "Administrator", "Super Administrator"]
+    prop = find_property(properties, tenant.get("assigned_property_id"))
+    creator = prop.get("created_by") if prop else None
+    creator_user = next((u for u in users if u.get("user_id") == creator), None)
+    creator_parent = creator_user.get("created_by") if creator_user else None
+    ids = set()
+    for u in users:
+        if u.get("user_category") not in staff_roles:
+            continue
+        uid = u.get("user_id")
+        if u.get("user_category") == "Super Administrator" or uid in (creator, creator_parent) \
+                or (creator and u.get("created_by") == creator):
+            ids.add(uid)
+    return ids
+
 
 def is_complaint_visible_to_user(complaint: dict, user_id: str) -> bool:
     """
@@ -205,9 +236,13 @@ def is_complaint_visible_to_user(complaint: dict, user_id: str) -> bool:
     
     user_category = current_user.get("user_category", "User")
     
-    # Super Administrators and Administrators can see all complaints
-    if user_category in ["Super Administrator", "Administrator"]:
+    # Super Administrators see all; Administrators see their own properties'
+    if user_category == "Super Administrator":
         return True
+    if user_category == "Administrator":
+        prop = find_property(db.get_collection("properties"), complaint.get("property_id"))
+        if can_manage_property(current_user, prop, users):
+            return True
     
     # Sub-Administrator: can see complaints assigned to their children
     if user_category == "Sub-Administrator":
@@ -270,39 +305,15 @@ async def get_assignees(request: Request):
                     property_creator = p.get("created_by")
                     break
         
+        tenant_record = next((u for u in users if u.get("user_id") == current_user.get("user_id")), current_user)
+        allowed = allowed_assignee_ids(tenant_record, users, properties)
         for user in users:
-            user_category = user.get("user_category", "")
-            if user_category in ["Agent", "Sub-Administrator", "Administrator", "Super Administrator"]:
-                is_relevant = False
-                
-                if property_creator and user.get("user_id") == property_creator:
-                    is_relevant = True
-                
-                if user_category in ["Super Administrator", "Administrator"]:
-                    is_relevant = True
-                
-                if not is_relevant and property_creator:
-                    if user.get("created_by") == property_creator:
-                        is_relevant = True
-                
-                if is_relevant:
-                    assignees.append({
-                        "user_id": user.get("user_id"),
-                        "name": f"{user.get('first_name', '')} {user.get('last_name', '')}".strip() or user.get("user_id"),
-                        "user_category": user_category,
-                        "email": user.get("email", "")
-                    })
-        
-        if not assignees:
-            for user in users:
-                user_category = user.get("user_category", "")
-                if user_category in ["Agent", "Sub-Administrator", "Administrator", "Super Administrator"]:
-                    assignees.append({
-                        "user_id": user.get("user_id"),
-                        "name": f"{user.get('first_name', '')} {user.get('last_name', '')}".strip() or user.get("user_id"),
-                        "user_category": user_category,
-                        "email": user.get("email", "")
-                    })
+            if user.get("user_id") in allowed:
+                assignees.append({
+                    "user_id": user.get("user_id"),
+                    "name": f"{user.get('first_name', '')} {user.get('last_name', '')}".strip() or user.get("user_id"),
+                    "user_category": user.get("user_category", ""),
+                })
         
         return JSONResponse({
             "success": True,
@@ -364,6 +375,16 @@ async def create_complaint(request: Request):
                 status_code=404,
                 content={"success": False, "detail": "Assignee not found"}
             )
+        if current_user.get("tenant_status") != "active":
+            return JSONResponse(
+                status_code=403,
+                content={"success": False, "detail": "Only active tenants can create complaints"}
+            )
+        if assignee_id not in allowed_assignee_ids(current_user, users, db.get_collection("properties")):
+            return JSONResponse(
+                status_code=400,
+                content={"success": False, "detail": "Please choose someone who manages your property"}
+            )
         
         property_id = current_user.get("assigned_property_id")
         
@@ -372,7 +393,7 @@ async def create_complaint(request: Request):
         logger.info(f"Property ID: {property_id}")
         
         complaint = {
-            "_id": f"comp_{int(datetime.now().timestamp())}_{uuid.uuid4().hex[:8]}",
+            "_id": new_id("comp"),
             "tenant_id": current_user.get("user_id"),
             "tenant_name": f"{current_user.get('first_name', '')} {current_user.get('last_name', '')}".strip() or current_user.get("user_id"),
             "assignee_id": assignee_id,

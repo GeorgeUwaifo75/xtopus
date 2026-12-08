@@ -12,14 +12,30 @@ logger = logging.getLogger(__name__)
 
 from database import db
 from security import security
+from notify import send_emailjs_notification, create_notification
+from access import is_property_staff, find_property
+from database import new_id
 
 
-# EmailJS Configuration
-EMAILJS_SERVICE_ID = os.getenv('EMAILJS_SERVICE_ID', 'service_78wp8b9')
-EMAILJS_TEMPLATE_ID = os.getenv('EMAILJS_TEMPLATE_ID', 'template_06fjijo')
-EMAILJS_PUBLIC_KEY = os.getenv('EMAILJS_PUBLIC_KEY', 'VGj6eL5SaKXRW2fIi')
-EMAILJS_PRIVATE_KEY = os.getenv('EMAILJS_PRIVATE_KEY', 'oogPO4beeg5UpY1k-Y-UA')
-EMAILJS_API_URL = 'https://api.emailjs.com/api/v1.0/email/send'
+def visible_messages(messages: list, property_item: dict, current_user: dict, users: list) -> list:
+    """Property staff see every conversation about the property; anyone else
+    sees only messages they sent or received (other prospects' enquiries
+    used to be visible to every logged-in user)."""
+    if is_property_staff(current_user, property_item, users):
+        return messages
+    uid = current_user.get("user_id")
+    return [m for m in messages if uid in (m.get("sender_id"), m.get("receiver_id"))]
+
+
+def mark_read_for(messages: list, user_id: str) -> bool:
+    changed = False
+    for m in messages:
+        if m.get("receiver_id") == user_id and not m.get("read", False):
+            m["read"] = True
+            changed = True
+    return changed
+
+
 
 def get_current_user(request: Request):
     """Get current user from session token"""
@@ -30,73 +46,6 @@ def get_current_user(request: Request):
     if not user_data:
         return None
     return user_data
-
-
-# In properties.py
-def send_emailjs_notification(to_email: str, subject: str, body: str, template_params: dict = None) -> bool:
-    try:
-        if not all([EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, EMAILJS_PUBLIC_KEY]):
-            logger.warning("EmailJS credentials not configured.")
-            return False
-        
-        params = {
-            'service_id': EMAILJS_SERVICE_ID,
-            'template_id': EMAILJS_TEMPLATE_ID,
-            'user_id': EMAILJS_PUBLIC_KEY,  # ← Use PUBLIC KEY
-            'template_params': {
-                'seller_email': to_email,
-                'to_name': 'User',
-                'name': 'Xtopus Property Management',
-                'email': 'geocorpsys@gmail.com',
-                'message': body,
-                'subject': subject
-            }
-        }
-        
-        if template_params:
-            for key, value in template_params.items():
-                if key in ['seller_email', 'to_name', 'name', 'email', 'message', 'subject']:
-                    params['template_params'][key] = value
-                else:
-                    params['template_params'][key] = value
-        
-        response = requests.post(
-            EMAILJS_API_URL,
-            json=params,
-            headers={'Content-Type': 'application/json'},
-            timeout=30
-        )
-        
-        if response.status_code == 200:
-            logger.info(f"✅ Email sent successfully to {to_email}")
-            return True
-        else:
-            logger.error(f"❌ EmailJS Error: {response.status_code} - {response.text}")
-            return False
-            
-    except Exception as e:
-        logger.error(f"❌ EmailJS Exception: {e}")
-        return False   
-    
-    
-def create_notification(user_id: str, notification_type: str, message: str, related_data: dict = None):
-    """Create a notification for a user"""
-    data = db.get_data()
-    if "notifications" not in data:
-        data["notifications"] = []
-    
-    notification = {
-        "_id": f"notif_{int(datetime.now().timestamp())}_{user_id}_{uuid.uuid4().hex[:6]}",
-        "user_id": user_id,
-        "type": notification_type,
-        "message": message,
-        "related_data": related_data or {},
-        "read": False,
-        "created_at": datetime.now().isoformat()
-    }
-    data["notifications"].append(notification)
-    db.update_data(data)
-    return True
 
 
 # ============================================
@@ -267,16 +216,16 @@ async def get_property_details(request: Request, property_id: str):
                     })
                     break
         
-        # Get chat messages for this property
+        # Get chat messages for this property (only the ones this user may see)
         chat_data = db.get_data()
         chat_messages = chat_data.get("chat_messages", [])
-        property_chats = [m for m in chat_messages if m.get("property_id") == property_id]
+        property_chats = visible_messages(
+            [m for m in chat_messages if m.get("property_id") == property_id],
+            property_item, current_user, users)
         
         # Mark messages as read for current user if they are receiver
-        for msg in property_chats:
-            if msg.get("receiver_id") == current_user.get("user_id") and not msg.get("read", False):
-                msg["read"] = True
-        db.update_data(chat_data)
+        if mark_read_for(property_chats, current_user.get("user_id")):
+            db.update_data(chat_data)
         
         # Get the last 50 messages for display
         recent_chats = property_chats[-50:] if len(property_chats) > 50 else property_chats
@@ -316,10 +265,16 @@ async def send_property_message(request: Request):
         property_id = body.get("property_id")
         message = body.get("message")
         
+        message = (message or "").strip()
         if not property_id or not message:
             return JSONResponse(
                 status_code=400,
                 content={"success": False, "detail": "Property ID and message are required"}
+            )
+        if len(message) > 2000:
+            return JSONResponse(
+                status_code=400,
+                content={"success": False, "detail": "Message is too long (max 2000 characters)"}
             )
         
         # Find property
@@ -387,11 +342,25 @@ async def send_property_message(request: Request):
         if "chat_messages" not in chat_data:
             chat_data["chat_messages"] = []
         
+        # Who should receive this message: a prospect's message goes to the
+        # property's creator; a staff reply goes to the last prospect who
+        # wrote about this property. (receiver_id was never set here, so the
+        # unread-message counts never counted these messages.)
+        sender_id = current_user.get("user_id")
+        receiver_id = created_by
+        if sender_id == created_by or is_property_staff(current_user, property_item, users):
+            receiver_id = None
+            for m in reversed(chat_data.get("chat_messages", [])):
+                if m.get("property_id") == property_id and m.get("sender_id") not in (sender_id, created_by):
+                    receiver_id = m.get("sender_id")
+                    break
+        
         chat_message = {
-            "_id": f"chat_{int(datetime.now().timestamp())}_{uuid.uuid4().hex[:8]}",
+            "_id": new_id("chat"),
             "property_id": property_id,
             "property_name": property_item.get("name"),
-            "sender_id": current_user.get("user_id"),
+            "sender_id": sender_id,
+            "receiver_id": receiver_id,
             "sender_name": f"{current_user.get('first_name', '')} {current_user.get('last_name', '')}".strip() or current_user.get("user_id"),
             "sender_email": current_user.get("email", ""),
             "message": message,
@@ -402,6 +371,15 @@ async def send_property_message(request: Request):
         }
         chat_data["chat_messages"].append(chat_message)
         db.update_data(chat_data)
+        
+        # A staff reply notifies the prospect instead of the staff chain
+        if receiver_id != created_by:
+            target = next((u for u in users if u.get("user_id") == receiver_id), None)
+            recipients = [{
+                "user_id": receiver_id, "email": target.get("email") if target else None,
+                "name": f"{target.get('first_name', '')} {target.get('last_name', '')}".strip() if target else "",
+                "role": "User", "level": 1,
+            }] if receiver_id else []
         
         # Send notifications to all recipients
         notification_sent = False
@@ -508,77 +486,66 @@ Xtopus Team"""
             status_code=500,
             content={"success": False, "detail": str(e)}
         )
-    
 # ============================================
 # ESCALATE CHAT MESSAGE
 # ============================================
 @router.post("/escalate_chat")
 async def escalate_chat(request: Request):
-    """Escalate a chat message to the next level"""
+    """Escalate the signed-in user's conversation about a property.
+    Accepts {"property_id"} (what the dashboard sends) or {"chat_id"}."""
     try:
         current_user = get_current_user(request)
         if not current_user:
-            return JSONResponse(
-                status_code=401,
-                content={"success": False, "detail": "Not authenticated"}
-            )
-        
+            return JSONResponse(status_code=401, content={"success": False, "detail": "Not authenticated"})
+
         body = await request.json()
         chat_id = body.get("chat_id")
-        
-        if not chat_id:
-            return JSONResponse(
-                status_code=400,
-                content={"success": False, "detail": "Chat ID is required"}
-            )
-        
+        property_id = body.get("property_id")
+        if not chat_id and not property_id:
+            return JSONResponse(status_code=400, content={"success": False, "detail": "Property ID or chat ID is required"})
+
+        uid = current_user.get("user_id")
         chat_data = db.get_data()
         messages = chat_data.get("chat_messages", [])
-        
-        target_message = None
-        for msg in messages:
-            if msg.get("_id") == chat_id:
-                target_message = msg
-                break
-        
-        if not target_message:
-            return JSONResponse(
-                status_code=404,
-                content={"success": False, "detail": "Message not found"}
-            )
-        
-        # Mark as escalated
-        target_message["escalated"] = True
-        target_message["escalated_at"] = datetime.now().isoformat()
-        target_message["escalated_by"] = current_user.get("user_id")
-        
+
+        if chat_id:
+            targets = [m for m in messages if m.get("_id") == chat_id and m.get("sender_id") == uid]
+        else:
+            targets = [m for m in messages if m.get("property_id") == property_id
+                       and m.get("sender_id") == uid and not m.get("escalated")]
+        if not targets:
+            return JSONResponse(status_code=404, content={"success": False, "detail": "Send a message first - there is nothing of yours to escalate yet"})
+
+        now = datetime.now().isoformat()
+        for m in targets:
+            m["escalated"] = True
+            m["escalated_at"] = now
+            m["escalated_by"] = uid
         db.update_data(chat_data)
-        
-        # Notify the escalation recipients
-        property_id = target_message.get("property_id")
-        property_name = target_message.get("property_name", "Property")
-        sender_name = target_message.get("sender_name", "User")
-        message = target_message.get("message", "")
-        
-        # Find all admins to notify
-        users = db.get_collection("users")
-        admins = [u for u in users if u.get("user_category") in ["Super Administrator", "Administrator", "Sub-Administrator"]]
-        
-        for admin in admins:
+
+        property_id = targets[-1].get("property_id")
+        property_name = targets[-1].get("property_name", "Property")
+        sender_name = targets[-1].get("sender_name", uid)
+        last_message = targets[-1].get("message", "")
+
+        # Notify the property's management chain (creator's parent) and the
+        # Super Administrators - not every administrator in the system.
+        users = chat_data.get("users", [])
+        property_item = find_property(chat_data.get("properties", []), property_id)
+        creator = property_item.get("created_by") if property_item else None
+        creator_user = next((u for u in users if u.get("user_id") == creator), None)
+        recipient_ids = {creator_user.get("created_by")} if creator_user else set()
+        recipient_ids |= {u.get("user_id") for u in users if u.get("user_category") == "Super Administrator"}
+        recipient_ids.discard(None)
+        if not recipient_ids and creator:
+            recipient_ids.add(creator)
+
+        for admin in [u for u in users if u.get("user_id") in recipient_ids]:
             create_notification(
-                admin.get("user_id"),
-                "chat_escalated",
+                admin.get("user_id"), "chat_escalated",
                 f"⚠️ Chat escalated: {sender_name} about '{property_name}'. Please respond.",
-                {
-                    "chat_id": chat_id,
-                    "property_id": property_id,
-                    "property_name": property_name,
-                    "sender": sender_name,
-                    "message": message
-                }
+                {"property_id": property_id, "property_name": property_name, "sender": uid, "message": last_message}
             )
-            
-            # Send email
             email_body = f"""
 Hello {admin.get('first_name', 'Admin')},
 
@@ -586,134 +553,71 @@ A chat message has been escalated and requires your attention.
 
 Property: {property_name}
 From: {sender_name}
-Message: {message}
+Message: {last_message}
 
 Please login to respond.
 
 Regards,
 Xtopus Team
 """
-            send_emailjs_notification(
-                admin.get("email"),
-                f"Xtopus - Escalated Chat: {property_name}",
-                email_body
-            )
-        
-        return JSONResponse({
-            "success": True,
-            "message": "Chat escalated successfully. Administrators have been notified."
-        })
-        
+            send_emailjs_notification(admin.get("email"), f"Xtopus - Escalated Chat: {property_name}", email_body,
+                                      {"to_name": admin.get('first_name', 'Admin'), "product_name": property_name})
+
+        return JSONResponse({"success": True, "message": "Chat escalated successfully. Administrators have been notified."})
+
     except Exception as e:
         logger.error(f"Error escalating chat: {e}")
-        return JSONResponse(
-            status_code=500,
-            content={"success": False, "detail": str(e)}
-        )
-
-
+        return JSONResponse(status_code=500, content={"success": False, "detail": "Failed to escalate chat"})
 # ============================================
 # GET PROPERTY CHATS
 # ============================================
 @router.get("/get_property_chats/{property_id}")
 async def get_property_chats(request: Request, property_id: str):
-    """Get all chat messages for a specific property"""
+    """Messages about a property that the signed-in user may see."""
     try:
         current_user = get_current_user(request)
         if not current_user:
-            return JSONResponse(
-                status_code=401,
-                content={"success": False, "detail": "Not authenticated"}
-            )
-        
+            return JSONResponse(status_code=401, content={"success": False, "detail": "Not authenticated"})
+
         chat_data = db.get_data()
-        messages = chat_data.get("chat_messages", [])
-        
-        # Filter messages for this property
-        property_messages = [m for m in messages if m.get("property_id") == property_id]
-        
-        # Mark messages as read for the current user (if they are the receiver)
-        for msg in property_messages:
-            if msg.get("receiver_id") == current_user.get("user_id") and not msg.get("read", False):
-                msg["read"] = True
-        
-        # Update the database with read status
-        db.update_data(chat_data)
-        
-        return JSONResponse({
-            "success": True,
-            "messages": property_messages,
-            "count": len(property_messages)
-        })
-        
+        property_item = find_property(chat_data.get("properties", []), property_id)
+        property_messages = visible_messages(
+            [m for m in chat_data.get("chat_messages", []) if m.get("property_id") == property_id],
+            property_item, current_user, chat_data.get("users", []))
+
+        if mark_read_for(property_messages, current_user.get("user_id")):
+            db.update_data(chat_data)
+
+        return JSONResponse({"success": True, "messages": property_messages, "count": len(property_messages)})
+
     except Exception as e:
         logger.error(f"Error getting property chats: {e}")
-        return JSONResponse(
-            status_code=500,
-            content={"success": False, "detail": str(e)}
-        )
+        return JSONResponse(status_code=500, content={"success": False, "detail": "Failed to load messages"})
 
 
 
-#SIMPLIFIED TEST EMAIL 
- 
+
+
+# ============================================
+# TEST EMAIL (Super Admin only - sends to your own address)
+# ============================================
 @router.get("/test_email_simple")
 async def test_email_simple(request: Request):
-    """Simplified test email using the template directly"""
-    try:
-        current_user = get_current_user(request)
-        if not current_user:
-            return JSONResponse(
-                status_code=401,
-                content={"success": False, "detail": "Not authenticated"}
-            )
-        
-        # Test email to yourself
-        test_email = current_user.get("email")
-        
-        # Direct API call to EmailJS with PUBLIC KEY
-        params = {
-            'service_id': EMAILJS_SERVICE_ID,
-            'template_id': EMAILJS_TEMPLATE_ID,
-            'user_id': EMAILJS_PUBLIC_KEY,  # ← Use PUBLIC KEY here
-            'template_params': {
-                'seller_email': test_email,
-                'to_name': current_user.get("first_name", "User"),
-                'name': 'Xtopus Test',
-                'email': 'geocorpsys@gmail.com',
-                'message': 'This is a direct test from Xtopus.',
-                'subject': 'Xtopus - Direct Test'
-            }
-        }
-        
-        logger.info(f"Direct test to: {test_email}")
-        logger.info(f"Using Public Key: {EMAILJS_PUBLIC_KEY}")
-        
-        response = requests.post(
-            EMAILJS_API_URL,
-            json=params,
-            headers={'Content-Type': 'application/json'},
-            timeout=30
-        )
-        
-        logger.info(f"Response status: {response.status_code}")
-        logger.info(f"Response body: {response.text}")
-        
-        return JSONResponse({
-            "success": response.status_code == 200,
-            "status_code": response.status_code,
-            "response": response.text,
-            "sent_to": test_email,
-            "public_key_used": EMAILJS_PUBLIC_KEY
-        })
-    except Exception as e:
-        logger.error(f"Error: {e}")
-        import traceback
-        traceback.print_exc()
-        return JSONResponse(
-            status_code=500,
-            content={"success": False, "detail": str(e)}
-        )    
+    """Send a test email to the signed-in Super Administrator."""
+    current_user = get_current_user(request)
+    if not current_user:
+        return JSONResponse(status_code=401, content={"success": False, "detail": "Not authenticated"})
+    if current_user.get("user_category") != "Super Administrator":
+        return JSONResponse(status_code=403, content={"success": False, "detail": "Access denied"})
+    sent = send_emailjs_notification(
+        current_user.get("email"),
+        "Xtopus - Direct Test",
+        "This is a direct test from Xtopus.",
+        {"to_name": current_user.get("first_name", "User"), "name": "Xtopus Test"},
+    )
+    return JSONResponse({"success": sent, "sent_to": current_user.get("email")})
+
+
 # ============================================
 # REQUEST PROPERTY (Interest)
 # ============================================
@@ -791,9 +695,12 @@ Xtopus Team
             )
         
         # Also notify admins if agent doesn't respond
-        admins = [u for u in users if u.get("user_category") in ["Super Administrator", "Administrator", "Sub-Administrator"]]
+        # Backup: the creator's own administrator (not every admin in the system)
+        backup_id = agent_user.get("created_by") if agent_user else None
+        admins = [u for u in users if u.get("user_id") == backup_id or
+                  (not agent_user and u.get("user_category") == "Super Administrator")]
         for admin in admins:
-            if admin.get("user_id") != agent_user.get("user_id"):
+            if not agent_user or admin.get("user_id") != agent_user.get("user_id"):
                 create_notification(
                     admin.get("user_id"),
                     "property_request_escalation",

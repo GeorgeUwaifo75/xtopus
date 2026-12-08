@@ -196,32 +196,32 @@ async function loadDashboardComplaints() {
                 }
 
                 html += `
-                    <div style="border:1px solid #eee; padding:1rem 1.5rem; border-radius:8px; margin-bottom:0.75rem; border-left:4px solid ${statusColor};">
+                    <div style="border:1px solid #eee; padding:1rem 1.5rem; border-radius:8px; margin-bottom:0.75rem; border-left:4px solid ${esc(statusColor)};">
                         <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap;">
                             <div>
-                                <strong style="color:#8B5CF6;">${complaint.subject}</strong>
+                                <strong style="color:#8B5CF6;">${esc(complaint.subject)}</strong>
                                 ${escalationIndicator}
                                 <br>
                                 <small style="color:#666;">
-                                    From: ${complaint.tenant_name || complaint.tenant_id} |
-                                    Priority: ${priorityLabel}
+                                    From: ${esc(complaint.tenant_name || complaint.tenant_id)} |
+                                    Priority: ${esc(priorityLabel)}
                                 </small>
                                 <br>
                                 <small style="color:#999;">
-                                    ${new Date(complaint.created_at).toLocaleString()}
-                                    ${complaint.updated_at ? `| Updated: ${new Date(complaint.updated_at).toLocaleString()}` : ''}
+                                    ${esc(new Date(complaint.created_at).toLocaleString())}
+                                    ${complaint.updated_at ? `| Updated: ${esc(new Date(complaint.updated_at).toLocaleString())}` : ''}
                                 </small>
                             </div>
                             <div style="text-align:right;">
-                                <span style="padding:0.25rem 0.75rem; border-radius:12px; font-size:0.8rem; background:${statusColor}20; color:${statusColor}; font-weight:500;">
-                                    ${statusLabel}
+                                <span style="padding:0.25rem 0.75rem; border-radius:12px; font-size:0.8rem; background:${esc(statusColor)}20; color:${esc(statusColor)}; font-weight:500;">
+                                    ${esc(statusLabel)}
                                 </span>
                                 ${resolutionStatus ? `<br>${resolutionStatus}` : ''}
-                                ${complaint.cost > 0 ? `<br><span style="font-size:0.8rem; color:#8B5CF6;">💰 ₦${complaint.cost}</span>` : ''}
+                                ${complaint.cost > 0 ? `<br><span style="font-size:0.8rem; color:#8B5CF6;">💰 ₦${esc(complaint.cost)}</span>` : ''}
                             </div>
                         </div>
                         <div style="margin-top:0.5rem; color:#4B5563; font-size:0.9rem;">
-                            ${complaint.description.substring(0, 100)}${complaint.description.length > 100 ? '...' : ''}
+                            ${esc(complaint.description.substring(0, 100))}${esc(complaint.description.length > 100 ? '...' : '')}
                         </div>
                         <div style="margin-top:0.5rem; display:flex; gap:0.5rem; flex-wrap:wrap;">
                             <a href="/complaints" class="btn-manage" style="padding:0.3rem 0.8rem; font-size:0.8rem; text-decoration:none; display:inline-block;">
@@ -236,7 +236,7 @@ async function loadDashboardComplaints() {
                 html += `
                     <div style="text-align:center; margin-top:0.5rem;">
                         <a href="/complaints" class="btn btn-primary" style="background:#8B5CF6; text-decoration:none;">
-                            View All ${data.complaints.length} Complaints →
+                            View All ${esc(data.complaints.length)} Complaints →
                         </a>
                     </div>
                 `;
@@ -247,7 +247,7 @@ async function loadDashboardComplaints() {
         } else {
             container.innerHTML = `
                 <div style="text-align:center; padding:2rem; background:#f8f9fa; border-radius:8px;">
-                    <p style="color:#EF4444;">❌ ${data.detail || 'Failed to load complaints'}</p>
+                    <p style="color:#EF4444;">❌ ${esc(data.detail || 'Failed to load complaints')}</p>
                     <button onclick="loadDashboardComplaints()" class="btn btn-primary" style="margin-top:0.5rem;">🔄 Retry</button>
                 </div>
             `;
@@ -256,7 +256,7 @@ async function loadDashboardComplaints() {
         console.error('Error loading complaints:', error);
         container.innerHTML = `
             <div style="text-align:center; padding:2rem; background:#f8f9fa; border-radius:8px;">
-                <p style="color:#EF4444;">❌ Error loading complaints: ${error.message}</p>
+                <p style="color:#EF4444;">❌ Error loading complaints: ${esc(error.message)}</p>
                 <button onclick="loadDashboardComplaints()" class="btn btn-primary" style="margin-top:0.5rem;">🔄 Retry</button>
             </div>
         `;
@@ -737,7 +737,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 </select>
                 <select id="agreementTenant" class="form-control" required>
                     <option value="">Select Tenant</option>
-                    {% for tenant in tenants %}
+                    {% for tenant in document_tenants|default([]) %}
                     <option value="{{ tenant.user_id }}">{{ tenant.first_name }} {{ tenant.last_name }} ({{ tenant.user_id }})</option>
                     {% endfor %}
                 </select>
@@ -763,7 +763,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 </select>
                 <select id="warningTenant" class="form-control" required>
                     <option value="">Select Tenant</option>
-                    {% for tenant in tenants %}
+                    {% for tenant in document_tenants|default([]) %}
                     <option value="{{ tenant.user_id }}">{{ tenant.first_name }} {{ tenant.last_name }} ({{ tenant.user_id }})</option>
                     {% endfor %}
                 </select>
@@ -788,7 +788,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 </select>
                 <select id="evictionTenant" class="form-control" required>
                     <option value="">Select Tenant</option>
-                    {% for tenant in tenants %}
+                    {% for tenant in document_tenants|default([]) %}
                     <option value="{{ tenant.user_id }}">{{ tenant.first_name }} {{ tenant.last_name }} ({{ tenant.user_id }})</option>
                     {% endfor %}
                 </select>
@@ -1297,9 +1297,9 @@ function showToast(message, type = 'success') {
     
     toast.innerHTML = `
         <div style="display:flex; align-items:center; gap:0.75rem;">
-            <i class="fas fa-${type === 'success' ? 'check-circle' : type === 'error' ? 'exclamation-circle' : 'info-circle'}" 
-               style="color:${colors[type] || '#8B5CF6'}; font-size:1.25rem;"></i>
-            <span style="white-space:pre-line;">${message}</span>
+            <i class="fas fa-${esc(type === 'success' ? 'check-circle' : type === 'error' ? 'exclamation-circle' : 'info-circle')}" 
+               style="color:${esc(colors[type] || '#8B5CF6')}; font-size:1.25rem;"></i>
+            <span style="white-space:pre-line;">${esc(message)}</span>
         </div>
         <button onclick="this.parentElement.remove()" 
                 style="background:none; border:none; font-size:1.5rem; cursor:pointer; color:#9CA3AF; padding:0 0 0 1rem;">
@@ -1424,17 +1424,17 @@ async function loadAdminNotifications() {
             data.notifications.forEach(notif => {
                 const colorClass = notif.type === 'overdue' ? 'red' : 'orange';
                 html += `
-                    <div class="notification-item ${colorClass}">
-                        <span>${notif.message}</span>
-                        <small style="color:#999;">${new Date(notif.created_at).toLocaleDateString()}</small>
+                    <div class="notification-item ${esc(colorClass)}">
+                        <span>${esc(notif.message)}</span>
+                        <small style="color:#999;">${esc(new Date(notif.created_at).toLocaleDateString())}</small>
                     </div>
                 `;
             });
             
             html += `
                     <div style="display:flex; gap:1rem; margin-top:0.5rem; font-size:0.9rem;">
-                        <span>🟠 Expiring Soon: ${data.counts.expiring_soon || 0}</span>
-                        <span>🔴 Overdue: ${data.counts.overdue || 0}</span>
+                        <span>🟠 Expiring Soon: ${esc(data.counts.expiring_soon || 0)}</span>
+                        <span>🔴 Overdue: ${esc(data.counts.overdue || 0)}</span>
                     </div>
                 </div>
             `;
@@ -1510,21 +1510,21 @@ async function loadTenantsReport() {
                 html += `
                     <div class="tenant-card">
                         <div>
-                            <strong style="color:#8B5CF6;">${tenant.user_id}</strong>
-                            <span style="margin-left:0.75rem;">${tenant.name}</span>
-                            <span style="margin-left:0.75rem; color:#666; font-size:0.9rem;">${tenant.email}</span>
+                            <strong style="color:#8B5CF6;">${esc(tenant.user_id)}</strong>
+                            <span style="margin-left:0.75rem;">${esc(tenant.name)}</span>
+                            <span style="margin-left:0.75rem; color:#666; font-size:0.9rem;">${esc(tenant.email)}</span>
                             <br>
                             <small style="color:#666;">
-                                Property: ${tenant.property_name || 'Unknown'} | 
-                                Rent: ₦${tenant.rent_amount || 0} |
-                                ${tenant.rental_start_date || 'N/A'} to ${tenant.rental_end_date || 'N/A'}
+                                Property: ${esc(tenant.property_name || 'Unknown')} | 
+                                Rent: ₦${esc(tenant.rent_amount || 0)} |
+                                ${esc(tenant.rental_start_date || 'N/A')} to ${esc(tenant.rental_end_date || 'N/A')}
                                 ${daysDisplay}
                             </small>
                         </div>
                         <div style="display:flex; gap:0.75rem; align-items:center; margin-top:0.5rem; flex-wrap:wrap;">
-                            <span class="status-badge ${statusClass}">${statusLabel}</span>
-                            <span style="color:#666; font-size:0.8rem;">Payment: ${tenant.payment_status || 'pending'}</span>
-                            ${tenant.assigned_by ? `<span style="color:#999; font-size:0.8rem;">Assigned by: ${tenant.assigned_by}</span>` : ''}
+                            <span class="status-badge ${esc(statusClass)}">${esc(statusLabel)}</span>
+                            <span style="color:#666; font-size:0.8rem;">Payment: ${esc(tenant.payment_status || 'pending')}</span>
+                            ${tenant.assigned_by ? `<span style="color:#999; font-size:0.8rem;">Assigned by: ${esc(tenant.assigned_by)}</span>` : ''}
                         </div>
                     </div>
                 `;
@@ -1549,7 +1549,7 @@ async function loadTenantsReport() {
         console.error('Error loading tenants:', error);
         container.innerHTML = `
             <div style="text-align:center; padding:2rem; background:#f8f9fa; border-radius:8px;">
-                <p style="color:#EF4444;">❌ Error loading tenants: ${error.message}</p>
+                <p style="color:#EF4444;">❌ Error loading tenants: ${esc(error.message)}</p>
                 <button onclick="loadTenantsReport()" class="btn btn-primary" style="margin-top:0.5rem;">
                     🔄 Retry
                 </button>
@@ -1587,36 +1587,36 @@ async function loadTeam() {
             
             // Sub-Admins section
             if (data.sub_admins && data.sub_admins.length > 0) {
-                html += `<h4 style="margin-top:1rem;">👑 Sub-Administrators (${data.sub_admins.length})</h4>`;
+                html += `<h4 style="margin-top:1rem;">👑 Sub-Administrators (${esc(data.sub_admins.length)})</h4>`;
                 data.sub_admins.forEach(subAdmin => {
                     const perms = subAdmin.permissions || {};
                     
                     html += `
                         <div class="team-card">
                             <div>
-                                <strong style="color:#8B5CF6;">${subAdmin.user_id}</strong>
-                                <span style="margin-left:0.75rem;">${subAdmin.name}</span>
-                                <span style="margin-left:0.75rem; color:#666; font-size:0.9rem;">${subAdmin.email}</span>
+                                <strong style="color:#8B5CF6;">${esc(subAdmin.user_id)}</strong>
+                                <span style="margin-left:0.75rem;">${esc(subAdmin.name)}</span>
+                                <span style="margin-left:0.75rem; color:#666; font-size:0.9rem;">${esc(subAdmin.email)}</span>
                                 <br>
                                 <div style="margin-top:0.25rem;">
-                                    <span class="permission-tag ${perms.can_create_agents ? 'enabled' : 'disabled'}">
-                                        ${perms.can_create_agents ? '✅' : '❌'} Create Agents
+                                    <span class="permission-tag ${esc(perms.can_create_agents ? 'enabled' : 'disabled')}">
+                                        ${esc(perms.can_create_agents ? '✅' : '❌')} Create Agents
                                     </span>
-                                    <span class="permission-tag ${perms.can_create_buildings ? 'enabled' : 'disabled'}">
-                                        ${perms.can_create_buildings ? '✅' : '❌'} Create Buildings
+                                    <span class="permission-tag ${esc(perms.can_create_buildings ? 'enabled' : 'disabled')}">
+                                        ${esc(perms.can_create_buildings ? '✅' : '❌')} Create Buildings
                                     </span>
-                                    <span class="permission-tag ${perms.can_create_properties ? 'enabled' : 'disabled'}">
-                                        ${perms.can_create_properties ? '✅' : '❌'} Create Properties
+                                    <span class="permission-tag ${esc(perms.can_create_properties ? 'enabled' : 'disabled')}">
+                                        ${esc(perms.can_create_properties ? '✅' : '❌')} Create Properties
                                     </span>
-                                    <span class="permission-tag ${perms.can_manage_tenants !== false ? 'enabled' : 'disabled'}">
-                                        ${perms.can_manage_tenants !== false ? '✅' : '❌'} Manage Tenants
+                                    <span class="permission-tag ${esc(perms.can_manage_tenants !== false ? 'enabled' : 'disabled')}">
+                                        ${esc(perms.can_manage_tenants !== false ? '✅' : '❌')} Manage Tenants
                                     </span>
                                 </div>
                             </div>
                             <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
                                 <span class="badge badge-sub-admin">Sub-Admin</span>
                                 <span class="badge badge-active">Active</span>
-                                <button onclick="selectUserForManagement('${subAdmin.user_id}')" 
+                                <button onclick="selectUserForManagement('${escJs(subAdmin.user_id)}')" 
                                         class="btn-manage" style="padding:0.25rem 0.75rem; font-size:0.8rem;">
                                     Manage
                                 </button>
@@ -1628,19 +1628,19 @@ async function loadTeam() {
             
             // Agents section
             if (data.agents && data.agents.length > 0) {
-                html += `<h4 style="margin-top:1rem;">🤝 Agents (${data.agents.length})</h4>`;
+                html += `<h4 style="margin-top:1rem;">🤝 Agents (${esc(data.agents.length)})</h4>`;
                 data.agents.forEach(agent => {
                     html += `
                         <div class="team-card">
                             <div>
-                                <strong style="color:#8B5CF6;">${agent.user_id}</strong>
-                                <span style="margin-left:0.75rem;">${agent.name}</span>
-                                <span style="margin-left:0.75rem; color:#666; font-size:0.9rem;">${agent.email}</span>
+                                <strong style="color:#8B5CF6;">${esc(agent.user_id)}</strong>
+                                <span style="margin-left:0.75rem;">${esc(agent.name)}</span>
+                                <span style="margin-left:0.75rem; color:#666; font-size:0.9rem;">${esc(agent.email)}</span>
                             </div>
                             <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
                                 <span class="badge badge-agent">Agent</span>
                                 <span class="badge badge-active">Active</span>
-                                <button onclick="selectUserForManagement('${agent.user_id}')" 
+                                <button onclick="selectUserForManagement('${escJs(agent.user_id)}')" 
                                         class="btn-manage" style="padding:0.25rem 0.75rem; font-size:0.8rem;">
                                     Manage
                                 </button>
@@ -1664,7 +1664,7 @@ async function loadTeam() {
         } else {
             container.innerHTML = `
                 <div style="text-align:center; padding:2rem; background:#f8f9fa; border-radius:8px;">
-                    <p style="color:#EF4444;">❌ ${data.detail || 'Failed to load team data'}</p>
+                    <p style="color:#EF4444;">❌ ${esc(data.detail || 'Failed to load team data')}</p>
                 </div>
             `;
         }
@@ -1672,7 +1672,7 @@ async function loadTeam() {
         console.error('Error loading team:', error);
         container.innerHTML = `
             <div style="text-align:center; padding:2rem; background:#f8f9fa; border-radius:8px;">
-                <p style="color:#EF4444;">❌ Error loading team: ${error.message}</p>
+                <p style="color:#EF4444;">❌ Error loading team: ${esc(error.message)}</p>
                 <button onclick="loadTeam()" class="btn btn-primary" style="margin-top:0.5rem;">
                     🔄 Retry
                 </button>
@@ -1714,7 +1714,7 @@ async function loadAllUsers() {
         displayUsers(filteredUsers, 'tenant'); // Default to showing only active tenants
     } catch (error) {
         container.innerHTML = `
-            <div class="alert alert-error">❌ Error loading users: ${error.message}</div>
+            <div class="alert alert-error">❌ Error loading users: ${esc(error.message)}</div>
         `;
         console.error('Error loading users:', error);
     }
@@ -1760,7 +1760,7 @@ function displayUsers(users, filterType = 'all') {
     let html = `
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.75rem; flex-wrap:wrap;">
             <span style="color:#666; font-size:0.9rem;">
-                Showing <strong>${displayUsers.length}</strong> user(s) - <span style="color:#8B5CF6;">${filterLabel}</span>
+                Showing <strong>${esc(displayUsers.length)}</strong> user(s) - <span style="color:#8B5CF6;">${esc(filterLabel)}</span>
             </span>
             <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
                 ${filterType !== 'all' ? `
@@ -1872,39 +1872,39 @@ function displayUsers(users, filterType = 'all') {
                 onmouseover="this.style.background='#f8f9fa'" 
                 onmouseout="this.style.background='white'">
                 <td style="padding:0.75rem;">
-                    <strong style="color:#8B5CF6;">${user.user_id}</strong>
+                    <strong style="color:#8B5CF6;">${esc(user.user_id)}</strong>
                 </td>
                 <td style="padding:0.75rem;">
-                    <strong>${fullName}</strong>
+                    <strong>${esc(fullName)}</strong>
                 </td>
                 <td style="padding:0.75rem;">
-                    <a href="mailto:${user.email}" style="color:#4B5563; text-decoration:none;">
-                        ${user.email}
+                    <a href="mailto:${esc(user.email)}" style="color:#4B5563; text-decoration:none;">
+                        ${esc(user.email)}
                     </a>
                 </td>
                 <td style="padding:0.75rem;">
-                    <span class="category-badge ${badgeClass}">
-                        ${category}
+                    <span class="category-badge ${esc(badgeClass)}">
+                        ${esc(category)}
                     </span>
                 </td>
                 <td style="padding:0.75rem;">
-                    <span style="color:${statusColor}; font-weight:500;">
-                        ${statusIcon} ${user.activity_status || 'Active'}
+                    <span style="color:${esc(statusColor)}; font-weight:500;">
+                        ${statusIcon} ${esc(user.activity_status || 'Active')}
                     </span>
                 </td>
                 <td style="padding:0.75rem;">
-                    <span style="color:${tenantStatusColor}; font-weight:500; font-size:0.85rem;">
+                    <span style="color:${esc(tenantStatusColor)}; font-weight:500; font-size:0.85rem;">
                         ${tenantStatusDisplay}
                     </span>
                 </td>
                 <td style="padding:0.75rem; text-align:center;">
                     <div style="display:flex; gap:0.5rem; justify-content:center; flex-wrap:wrap;">
-                        <button onclick="selectUserForManagement('${user.user_id}')" 
+                        <button onclick="selectUserForManagement('${escJs(user.user_id)}')" 
                                 style="background:#8B5CF6; color:white; border:none; padding:0.3rem 0.8rem; border-radius:4px; cursor:pointer; font-size:0.8rem;">
                             Manage
                         </button>
                         ${canManage ? `
-                        <button onclick="deleteUser('${user.user_id}')" 
+                        <button onclick="deleteUser('${escJs(user.user_id)}')" 
                                 style="background:#EF4444; color:white; border:none; padding:0.3rem 0.8rem; border-radius:4px; cursor:pointer; font-size:0.8rem;">
                             🗑 Delete
                         </button>
@@ -1922,7 +1922,7 @@ function displayUsers(users, filterType = 'all') {
             </table>
         </div>
         <div style="margin-top:0.5rem; color:#666; font-size:0.85rem;">
-            Showing ${displayUsers.length} user(s) ${filterType === 'tenant' ? '(Active Tenants)' : filterType === 'pending' ? '(Pending)' : '(All Users)'}
+            Showing ${esc(displayUsers.length)} user(s) ${esc(filterType === 'tenant' ? '(Active Tenants)' : filterType === 'pending' ? '(Pending)' : '(All Users)')}
         </div>
     `;
     
@@ -1966,7 +1966,7 @@ async function deleteUser(userId) {
             loadAllUsers();
             document.getElementById('manageUserId').value = '';
             document.getElementById('manageUserResult').innerHTML = `
-                <div class="alert alert-success">✅ User ${userId} deleted successfully</div>
+                <div class="alert alert-success">✅ User ${esc(userId)} deleted successfully</div>
             `;
             // Also reload management list if visible
             if (document.getElementById('allUsersListContainer')) {
@@ -2056,7 +2056,7 @@ function resetUserSearch() {
 function selectUserForManagement(userId) {
     document.getElementById('manageUserId').value = userId;
     document.getElementById('manageUserResult').innerHTML = `
-        <div class="alert alert-success">✅ Selected user: ${userId}</div>
+        <div class="alert alert-success">✅ Selected user: ${esc(userId)}</div>
     `;
     document.getElementById('manageUserId').scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
@@ -2147,14 +2147,14 @@ async function manageUser() {
         const data = await response.json();
         
         if (data.success) {
-            resultDiv.innerHTML = `<div class="alert alert-success">✅ ${data.message}</div>`;
+            resultDiv.innerHTML = `<div class="alert alert-success">✅ ${esc(data.message)}</div>`;
             loadAllUsers();
             document.getElementById('manageUserId').value = '';
         } else {
-            resultDiv.innerHTML = `<div class="alert alert-error">❌ ${data.detail || 'Failed to update user'}</div>`;
+            resultDiv.innerHTML = `<div class="alert alert-error">❌ ${esc(data.detail || 'Failed to update user')}</div>`;
         }
     } catch (error) {
-        resultDiv.innerHTML = `<div class="alert alert-error">❌ Error: ${error.message}</div>`;
+        resultDiv.innerHTML = `<div class="alert alert-error">❌ Error: ${esc(error.message)}</div>`;
     } finally {
         if (applyButton) {
             hideButtonSpinner(applyButton);
@@ -2248,7 +2248,7 @@ async function assignTenantToProperty() {
         
         if (data.success) {
             resultDiv.innerHTML = `
-                <div class="alert alert-success">✅ ${data.message}</div>
+                <div class="alert alert-success">✅ ${esc(data.message)}</div>
                 <p style="margin-top:0.5rem;">The administrator will review and approve your request.</p>
             `;
             document.getElementById('assignTenantUserId').value = '';
@@ -2261,12 +2261,12 @@ async function assignTenantToProperty() {
             loadAvailableProperties();
         } else {
             resultDiv.innerHTML = `
-                <div class="alert alert-error">❌ ${data.detail || 'Failed to submit request'}</div>
+                <div class="alert alert-error">❌ ${esc(data.detail || 'Failed to submit request')}</div>
             `;
         }
     } catch (error) {
         resultDiv.innerHTML = `
-            <div class="alert alert-error">❌ Error: ${error.message}</div>
+            <div class="alert alert-error">❌ Error: ${esc(error.message)}</div>
         `;
     } finally {
         if (assignButton) {
@@ -2301,18 +2301,18 @@ async function loadPendingTenantRequests() {
                     <div style="border:1px solid #eee; padding:1rem; border-radius:8px; margin-bottom:0.75rem;">
                         <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap;">
                             <div>
-                                <strong style="color:#8B5CF6;">${req.user_id}</strong>
-                                <span style="margin-left:0.75rem;">${req.user_name || req.user_id}</span>
+                                <strong style="color:#8B5CF6;">${esc(req.user_id)}</strong>
+                                <span style="margin-left:0.75rem;">${esc(req.user_name || req.user_id)}</span>
                                 <br>
                                 <small style="color:#666;">
-                                    Property: ${req.property_name} | 
-                                    Price: ₦${req.property_price || 0} |
-                                    Requested by: ${req.requested_by_name || req.requested_by}
+                                    Property: ${esc(req.property_name)} | 
+                                    Price: ₦${esc(req.property_price || 0)} |
+                                    Requested by: ${esc(req.requested_by_name || req.requested_by)}
                                 </small>
                                 ${req.rental_start_date && req.rental_end_date ? `
                                 <br>
                                 <small style="color:#10B981;">
-                                    Rental Period: ${req.rental_start_date} to ${req.rental_end_date}
+                                    Rental Period: ${esc(req.rental_start_date)} to ${esc(req.rental_end_date)}
                                 </small>
                                 ` : `
                                 <br>
@@ -2322,15 +2322,15 @@ async function loadPendingTenantRequests() {
                                 `}
                                 <br>
                                 <small style="color:#999;">
-                                    Requested: ${new Date(req.requested_at).toLocaleDateString()}
+                                    Requested: ${esc(new Date(req.requested_at).toLocaleDateString())}
                                 </small>
                             </div>
                             <div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.5rem;">
-                                <button onclick="showApproveRequestForm('${req.id}')" 
+                                <button onclick="showApproveRequestForm('${escJs(req.id)}')" 
                                         class="btn btn-primary" style="background:#10B981; font-size:0.85rem;">
                                     ✅ Approve
                                 </button>
-                                <button onclick="rejectTenantRequest('${req.id}')" 
+                                <button onclick="rejectTenantRequest('${escJs(req.id)}')" 
                                         class="btn btn-primary" style="background:#EF4444; font-size:0.85rem;">
                                     ❌ Reject
                                 </button>
@@ -2351,7 +2351,7 @@ async function loadPendingTenantRequests() {
         }
     } catch (error) {
         console.error('Error loading pending requests:', error);
-        container.innerHTML = `<div class="alert alert-error">❌ Error loading requests: ${error.message}</div>`;
+        container.innerHTML = `<div class="alert alert-error">❌ Error loading requests: ${esc(error.message)}</div>`;
     }
 }
 
@@ -2381,19 +2381,19 @@ async function rejectTenantRequest(requestId) {
         
         if (data.success) {
             resultDiv.innerHTML = `
-                <div class="alert alert-success">✅ ${data.message}</div>
+                <div class="alert alert-success">✅ ${esc(data.message)}</div>
             `;
             loadPendingTenantRequests();
             loadAllUsers();
             showToast('✅ Tenant request rejected', 'warning');
         } else {
             resultDiv.innerHTML = `
-                <div class="alert alert-error">❌ ${data.detail || 'Failed to reject request'}</div>
+                <div class="alert alert-error">❌ ${esc(data.detail || 'Failed to reject request')}</div>
             `;
         }
     } catch (error) {
         resultDiv.innerHTML = `
-            <div class="alert alert-error">❌ Error: ${error.message}</div>
+            <div class="alert alert-error">❌ Error: ${esc(error.message)}</div>
         `;
     }
 }
@@ -2434,17 +2434,17 @@ async function loadPendingPayments() {
                     <div style="border:1px solid #F59E0B; padding:1rem; border-radius:8px; margin-bottom:0.5rem; background:#FFFBEB;">
                         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap;">
                             <div>
-                                <strong style="color:#8B5CF6;">${user.user_id}</strong>
-                                <span style="margin-left:0.75rem;">${user.first_name} ${user.last_name}</span>
+                                <strong style="color:#8B5CF6;">${esc(user.user_id)}</strong>
+                                <span style="margin-left:0.75rem;">${esc(user.first_name)} ${esc(user.last_name)}</span>
                                 <br>
                                 <small style="color:#666;">
-                                    Rent: ₦${user.rent_amount || 0} | 
-                                    ${user.rental_start_date} to ${user.rental_end_date}
+                                    Rent: ₦${esc(user.rent_amount || 0)} | 
+                                    ${esc(user.rental_start_date)} to ${esc(user.rental_end_date)}
                                 </small>
-                                ${user.payment_reference ? `<br><small style="color:#8B5CF6;">Payment Ref: ${user.payment_reference}</small>` : ''}
+                                ${user.payment_reference ? `<br><small style="color:#8B5CF6;">Payment Ref: ${esc(user.payment_reference)}</small>` : ''}
                             </div>
                             <div style="display:flex; gap:0.5rem; margin-top:0.5rem;">
-                                <button onclick="verifyPaymentAndActivate('${user.user_id}')" 
+                                <button onclick="verifyPaymentAndActivate('${escJs(user.user_id)}')" 
                                         class="btn btn-primary" style="background:#10B981; font-size:0.85rem;">
                                     ✅ Verify & Activate
                                 </button>
@@ -2490,7 +2490,7 @@ async function verifyPaymentAndActivate(userId) {
         
         if (data.success) {
             container.innerHTML = `
-                <div class="alert alert-success">✅ ${data.message}</div>
+                <div class="alert alert-success">✅ ${esc(data.message)}</div>
             `;
             showToast(
                 data.activated ? '✅ Tenant activated successfully!' : '📝 Payment verified - awaiting tenant signature.',
@@ -2503,12 +2503,12 @@ async function verifyPaymentAndActivate(userId) {
             }, 2000);
         } else {
             container.innerHTML = `
-                <div class="alert alert-error">❌ ${data.detail || 'Failed to activate'}</div>
+                <div class="alert alert-error">❌ ${esc(data.detail || 'Failed to activate')}</div>
             `;
         }
     } catch (error) {
         container.innerHTML = `
-            <div class="alert alert-error">❌ Error: ${error.message}</div>
+            <div class="alert alert-error">❌ Error: ${esc(error.message)}</div>
         `;
     }
 }
@@ -2527,16 +2527,16 @@ function showApproveRequestForm(requestId) {
             <div style="display:flex; gap:1rem; flex-wrap:wrap; margin:1rem 0;">
                 <div style="flex:1; min-width:150px;">
                     <label style="display:block; margin-bottom:0.25rem; font-weight:500;">Rental Start Date</label>
-                    <input type="date" id="approveStartDate_${requestId}" class="form-control" required>
+                    <input type="date" id="approveStartDate_${esc(requestId)}" class="form-control" required>
                 </div>
                 <div style="flex:1; min-width:150px;">
                     <label style="display:block; margin-bottom:0.25rem; font-weight:500;">Rental End Date</label>
-                    <input type="date" id="approveEndDate_${requestId}" class="form-control" required>
+                    <input type="date" id="approveEndDate_${esc(requestId)}" class="form-control" required>
                 </div>
             </div>
             
             <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
-                <button onclick="approveTenantRequestWithDates('${requestId}')" 
+                <button onclick="approveTenantRequestWithDates('${escJs(requestId)}')" 
                         class="btn btn-primary" style="background:#10B981;">
                     ✅ Approve with Dates
                 </button>
@@ -2602,7 +2602,7 @@ async function approveTenantRequestWithDates(requestId) {
         
         if (data.success) {
             resultDiv.innerHTML = `
-                <div class="alert alert-success">✅ ${data.message}</div>
+                <div class="alert alert-success">✅ ${esc(data.message)}</div>
                 <p style="margin-top:0.5rem;">The tenant has been notified. They need to make payment to complete activation.</p>
             `;
             loadPendingTenantRequests();
@@ -2610,12 +2610,12 @@ async function approveTenantRequestWithDates(requestId) {
             showToast('✅ Tenant request approved!', 'success');
         } else {
             resultDiv.innerHTML = `
-                <div class="alert alert-error">❌ ${data.detail || 'Failed to approve request'}</div>
+                <div class="alert alert-error">❌ ${esc(data.detail || 'Failed to approve request')}</div>
             `;
         }
     } catch (error) {
         resultDiv.innerHTML = `
-            <div class="alert alert-error">❌ Error: ${error.message}</div>
+            <div class="alert alert-error">❌ Error: ${esc(error.message)}</div>
         `;
     } finally {
         if (approveButton) {
@@ -2668,7 +2668,7 @@ document.getElementById('createSubAdminForm')?.addEventListener('submit', functi
     .then(response => response.json())
     .then(data => {
         if (data.success) {
-            resultDiv.innerHTML = `<div class="alert alert-success">✅ ${data.message}</div>`;
+            resultDiv.innerHTML = `<div class="alert alert-success">✅ ${esc(data.message)}</div>`;
             document.getElementById('createSubAdminForm').reset();
             showToast('✅ User created successfully!', 'success');
             
@@ -2679,11 +2679,11 @@ document.getElementById('createSubAdminForm')?.addEventListener('submit', functi
                 document.getElementById('createAgentResult').innerHTML = '';
             }, 1500);
         } else {
-            resultDiv.innerHTML = `<div class="alert alert-error">❌ ${data.detail || 'Failed to create user'}</div>`;
+            resultDiv.innerHTML = `<div class="alert alert-error">❌ ${esc(data.detail || 'Failed to create user')}</div>`;
         }
     })
     .catch(error => {
-        resultDiv.innerHTML = `<div class="alert alert-error">❌ Error: ${error.message}</div>`;
+        resultDiv.innerHTML = `<div class="alert alert-error">❌ Error: ${esc(error.message)}</div>`;
     })
     .finally(() => {
         if (submitButton) {
@@ -2723,16 +2723,16 @@ document.getElementById('createAgentForm')?.addEventListener('submit', function(
     .then(response => response.json())
     .then(data => {
         if (data.success) {
-            resultDiv.innerHTML = `<div class="alert alert-success">✅ ${data.message}</div>`;
+            resultDiv.innerHTML = `<div class="alert alert-success">✅ ${esc(data.message)}</div>`;
             document.getElementById('createAgentForm').reset();
             showToast('✅ Agent created successfully!', 'success');
             setTimeout(() => location.reload(), 2000);
         } else {
-            resultDiv.innerHTML = `<div class="alert alert-error">❌ ${data.detail || 'Failed to create Agent'}</div>`;
+            resultDiv.innerHTML = `<div class="alert alert-error">❌ ${esc(data.detail || 'Failed to create Agent')}</div>`;
         }
     })
     .catch(error => {
-        resultDiv.innerHTML = `<div class="alert alert-error">❌ Error: ${error.message}</div>`;
+        resultDiv.innerHTML = `<div class="alert alert-error">❌ Error: ${esc(error.message)}</div>`;
     })
     .finally(() => {
         if (submitButton) {
@@ -2763,7 +2763,7 @@ document.getElementById('createBuildingForm')?.addEventListener('submit', functi
     .then(response => response.json())
     .then(data => {
         if (data.success) {
-            resultDiv.innerHTML = `<div class="alert alert-success">✅ ${data.message}</div>`;
+            resultDiv.innerHTML = `<div class="alert alert-success">✅ ${esc(data.message)}</div>`;
             showToast('✅ Building created successfully!', 'success');
             
             // Switch to Property tab after successful creation
@@ -2782,11 +2782,11 @@ document.getElementById('createBuildingForm')?.addEventListener('submit', functi
                 document.getElementById('createPropertyResult').innerHTML = '';
             }, 1500);
         } else {
-            resultDiv.innerHTML = `<div class="alert alert-error">❌ ${data.detail || 'Failed to create building'}</div>`;
+            resultDiv.innerHTML = `<div class="alert alert-error">❌ ${esc(data.detail || 'Failed to create building')}</div>`;
         }
     })
     .catch(error => {
-        resultDiv.innerHTML = `<div class="alert alert-error">❌ Error: ${error.message}</div>`;
+        resultDiv.innerHTML = `<div class="alert alert-error">❌ Error: ${esc(error.message)}</div>`;
     })
     .finally(() => {
         if (submitButton) {
@@ -2811,7 +2811,7 @@ document.getElementById('createPropertyForm')?.addEventListener('submit', functi
     }
     
     if (count > 1) {
-        resultDiv.innerHTML = `<div style="color:#8B5CF6;">⏳ Creating ${count} properties... This may take a moment.</div>`;
+        resultDiv.innerHTML = `<div style="color:#8B5CF6;">⏳ Creating ${esc(count)} properties... This may take a moment.</div>`;
     } else {
         resultDiv.innerHTML = '<div style="color:#8B5CF6;">⏳ Creating property...</div>';
     }
@@ -2845,7 +2845,7 @@ document.getElementById('createPropertyForm')?.addEventListener('submit', functi
                 propertyName = data.property?.name || '';
             }
             
-            resultDiv.innerHTML = `<div class="alert alert-success">${message}</div>`;
+            resultDiv.innerHTML = `<div class="alert alert-success">${esc(message)}</div>`;
             
             // Reset form
             document.getElementById('createPropertyForm').reset();
@@ -2859,11 +2859,11 @@ document.getElementById('createPropertyForm')?.addEventListener('submit', functi
                 setTimeout(() => location.reload(), 2000);
             }
         } else {
-            resultDiv.innerHTML = `<div class="alert alert-error">❌ ${data.detail || 'Failed to create property(ies)'}</div>`;
+            resultDiv.innerHTML = `<div class="alert alert-error">❌ ${esc(data.detail || 'Failed to create property(ies)')}</div>`;
         }
     })
     .catch(error => {
-        resultDiv.innerHTML = `<div class="alert alert-error">❌ Error: ${error.message}</div>`;
+        resultDiv.innerHTML = `<div class="alert alert-error">❌ Error: ${esc(error.message)}</div>`;
     })
     .finally(() => {
         if (submitButton) {
@@ -2913,18 +2913,18 @@ function showAgreementPrompt(propertyId, propertyName) {
                     style="background:#EF4444; color:white; border:none; border-radius:50%; width:30px; height:30px; cursor:pointer; font-size:1.2rem;">×</button>
         </div>
         <p style="color:#666; margin-bottom:0.5rem;">
-            Property <strong>"${propertyName}"</strong> created successfully!
+            Property <strong>"${esc(propertyName)}"</strong> created successfully!
         </p>
         <p style="color:#666; margin-bottom:1rem;">
             Would you like to create an agreement/contract for this property?
         </p>
         
         <div style="display:flex; flex-direction:column; gap:0.75rem;">
-            <button onclick="openAgreementFromTemplate('${propertyId}', '${propertyName}')" 
+            <button onclick="openAgreementFromTemplate('${escJs(propertyId)}', '${escJs(propertyName)}')" 
                     class="btn btn-primary" style="background:#10B981; width:100%;">
                 📝 Create Agreement from Template
             </button>
-            <button onclick="createNewAgreement('${propertyId}', '${propertyName}')" 
+            <button onclick="createNewAgreement('${escJs(propertyId)}', '${escJs(propertyName)}')" 
                     class="btn btn-primary" style="background:#8B5CF6; width:100%;">
                 ✏️ Create New Agreement
             </button>
@@ -3018,15 +3018,15 @@ function showTemplateSelection(propertyId, propertyName, templates) {
         <div style="border:1px solid #e0e0e0; padding:0.75rem 1rem; border-radius:6px; cursor:pointer; transition:background 0.2s;"
              onmouseover="this.style.background='#f5f3ff'"
              onmouseout="this.style.background='white'"
-             onclick="selectTemplateAndCreateAgreement('${propertyId}', '${propertyName}', '${t.id}')">
+             onclick="selectTemplateAndCreateAgreement('${escJs(propertyId)}', '${escJs(propertyName)}', '${escJs(t.id)}')">
             <div style="display:flex; justify-content:space-between; align-items:center;">
                 <div>
-                    <strong style="color:#8B5CF6;">${t.name || 'Template'}</strong>
+                    <strong style="color:#8B5CF6;">${esc(t.name || 'Template')}</strong>
                     <div style="font-size:0.85rem; color:#666; margin-top:0.1rem;">
-                        Property: ${t.property_name || 'N/A'} | Rent: ₦${t.rent_amount || 0}
+                        Property: ${esc(t.property_name || 'N/A')} | Rent: ₦${esc(t.rent_amount || 0)}
                     </div>
                 </div>
-                <span style="color:#10B981; font-size:0.8rem;">${new Date(t.created_at).toLocaleDateString()}</span>
+                <span style="color:#10B981; font-size:0.8rem;">${esc(new Date(t.created_at).toLocaleDateString())}</span>
             </div>
         </div>
     `).join('');
@@ -3053,7 +3053,7 @@ function showTemplateSelection(propertyId, propertyName, templates) {
                     style="background:#EF4444; color:white; border:none; border-radius:50%; width:30px; height:30px; cursor:pointer; font-size:1.2rem;">×</button>
         </div>
         <p style="color:#666; margin-bottom:1rem;">
-            Select an existing agreement to use as a template for <strong>"${propertyName}"</strong>
+            Select an existing agreement to use as a template for <strong>"${esc(propertyName)}"</strong>
         </p>
         
         <div style="display:flex; flex-direction:column; gap:0.5rem; margin-bottom:1rem;">
@@ -3061,7 +3061,7 @@ function showTemplateSelection(propertyId, propertyName, templates) {
         </div>
         
         <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
-            <button onclick="createNewAgreement('${propertyId}', '${propertyName}')" 
+            <button onclick="createNewAgreement('${escJs(propertyId)}', '${escJs(propertyName)}')" 
                     class="btn btn-primary" style="background:#8B5CF6; flex:1;">
                 ✏️ Create New Instead
             </button>
@@ -3175,7 +3175,7 @@ function showAgreementForm(propertyId, propertyName, template = null) {
                     const name = `${t.first_name || ''} ${t.last_name || ''}`.trim() || t.user_id;
                     const statusLabel = t.tenant_status === 'active' ? '✅ Active' : t.tenant_status === 'pending_agreement' ? '📝 Awaiting Signature' : '⏳ Payment Pending';
                     tenantOptions += `
-                        <option value="${t.user_id}">${t.user_id} - ${name} (${t.email || 'No email'}) ${statusLabel}</option>
+                        <option value="${esc(t.user_id)}">${esc(t.user_id)} - ${esc(name)} (${esc(t.email || 'No email')}) ${esc(statusLabel)}</option>
                     `;
                 });
             } else {
@@ -3229,18 +3229,18 @@ function showAgreementForm(propertyId, propertyName, template = null) {
                             style="background:#EF4444; color:white; border:none; border-radius:50%; width:30px; height:30px; cursor:pointer; font-size:1.2rem;">×</button>
                 </div>
                 <p style="color:#666; margin-bottom:1rem;">
-                    Create an agreement/contract for <strong>"${propertyName}"</strong>
+                    Create an agreement/contract for <strong>"${esc(propertyName)}"</strong>
                     ${template ? '<span style="color:#10B981;"> (Template loaded)</span>' : ''}
                 </p>
                 
                 <form id="agreementForm" style="display:flex; flex-direction:column; gap:0.75rem;">
-                    <input type="hidden" id="agreementPropertyId" value="${propertyId}">
-                    <input type="hidden" id="agreementPropertyName" value="${propertyName}">
+                    <input type="hidden" id="agreementPropertyId" value="${esc(propertyId)}">
+                    <input type="hidden" id="agreementPropertyName" value="${esc(propertyName)}">
                     
                     <div>
                         <label style="display:block; margin-bottom:0.25rem; font-weight:500;">Agreement Name</label>
                         <input type="text" id="agreementName" class="form-control" 
-                               value="${templateData.name || `Agreement - ${propertyName}`}" required>
+                               value="${templateData.name || `Agreement - ${esc(propertyName)}`}" required>
                     </div>
                     
                     <div>
@@ -3255,24 +3255,24 @@ function showAgreementForm(propertyId, propertyName, template = null) {
                         <div>
                             <label style="display:block; margin-bottom:0.25rem; font-weight:500;">Start Date</label>
                             <input type="date" id="agreementStartDate" class="form-control" 
-                                   value="${startDate}" required>
+                                   value="${esc(startDate)}" required>
                         </div>
                         <div>
                             <label style="display:block; margin-bottom:0.25rem; font-weight:500;">End Date</label>
                             <input type="date" id="agreementEndDate" class="form-control" 
-                                   value="${endDate}" required>
+                                   value="${esc(endDate)}" required>
                         </div>
                     </div>
                     
                     <div>
                         <label style="display:block; margin-bottom:0.25rem; font-weight:500;">Rent Amount (₦)</label>
                         <input type="number" id="agreementRentAmount" class="form-control" 
-                               value="${templateData.rent_amount || 0}" required>
+                               value="${esc(templateData.rent_amount || 0)}" required>
                     </div>
                     
                     <div>
                         <label style="display:block; margin-bottom:0.25rem; font-weight:500;">Terms & Conditions</label>
-                        <textarea id="agreementTerms" class="form-control" rows="4" required>${templateData.terms || 'Standard tenancy terms apply. Tenant agrees to pay rent on time and maintain the property.'}</textarea>
+                        <textarea id="agreementTerms" class="form-control" rows="4" required>${esc(templateData.terms || 'Standard tenancy terms apply. Tenant agrees to pay rent on time and maintain the property.')}</textarea>
                     </div>
                     
                     <div style="display:flex; gap:0.5rem; margin-top:0.5rem;">
@@ -3380,7 +3380,7 @@ async function submitAgreementForm() {
         
         if (result.success) {
             resultDiv.innerHTML = `
-                <div class="alert alert-success">✅ ${result.message}</div>
+                <div class="alert alert-success">✅ ${esc(result.message)}</div>
                 <p style="margin-top:0.5rem; color:#10B981;">🎉 Agreement created successfully!</p>
             `;
             showToast('✅ Agreement created successfully!', 'success');
@@ -3415,12 +3415,12 @@ async function submitAgreementForm() {
             }, 1500);
         } else {
             resultDiv.innerHTML = `
-                <div class="alert alert-error">❌ ${result.detail || 'Failed to create agreement'}</div>
+                <div class="alert alert-error">❌ ${esc(result.detail || 'Failed to create agreement')}</div>
             `;
         }
     } catch (error) {
         resultDiv.innerHTML = `
-            <div class="alert alert-error">❌ Error: ${error.message}</div>
+            <div class="alert alert-error">❌ Error: ${esc(error.message)}</div>
         `;
     } finally {
         if (submitButton) {
@@ -3457,8 +3457,8 @@ function updatePropertyNamePreview() {
     if (preview) {
         if (count > 1) {
             preview.innerHTML = `
-                ${name} - Unit 1<br>
-                <span style="color:#999; font-size:0.8rem;">... through ${name} - Unit ${count}</span>
+                ${esc(name)} - Unit 1<br>
+                <span style="color:#999; font-size:0.8rem;">... through ${esc(name)} - Unit ${esc(count)}</span>
             `;
         } else {
             preview.textContent = name;
@@ -3670,15 +3670,15 @@ document.getElementById('createAgreementForm')?.addEventListener('submit', funct
     .then(response => response.json())
     .then(data => {
         if (data.success) {
-            resultDiv.innerHTML = `<div class="alert alert-success">✅ ${data.message}</div>`;
+            resultDiv.innerHTML = `<div class="alert alert-success">✅ ${esc(data.message)}</div>`;
             document.getElementById('createAgreementForm').reset();
             showToast('✅ Agreement created successfully!', 'success');
         } else {
-            resultDiv.innerHTML = `<div class="alert alert-error">❌ ${data.detail || 'Failed to create agreement'}</div>`;
+            resultDiv.innerHTML = `<div class="alert alert-error">❌ ${esc(data.detail || 'Failed to create agreement')}</div>`;
         }
     })
     .catch(error => {
-        resultDiv.innerHTML = `<div class="alert alert-error">❌ Error: ${error.message}</div>`;
+        resultDiv.innerHTML = `<div class="alert alert-error">❌ Error: ${esc(error.message)}</div>`;
     })
     .finally(() => {
         if (submitButton) {
@@ -3718,15 +3718,15 @@ document.getElementById('createWarningForm')?.addEventListener('submit', functio
     .then(response => response.json())
     .then(data => {
         if (data.success) {
-            resultDiv.innerHTML = `<div class="alert alert-success">✅ ${data.message}</div>`;
+            resultDiv.innerHTML = `<div class="alert alert-success">✅ ${esc(data.message)}</div>`;
             document.getElementById('createWarningForm').reset();
             showToast('✅ Warning letter sent!', 'success');
         } else {
-            resultDiv.innerHTML = `<div class="alert alert-error">❌ ${data.detail || 'Failed to send warning'}</div>`;
+            resultDiv.innerHTML = `<div class="alert alert-error">❌ ${esc(data.detail || 'Failed to send warning')}</div>`;
         }
     })
     .catch(error => {
-        resultDiv.innerHTML = `<div class="alert alert-error">❌ Error: ${error.message}</div>`;
+        resultDiv.innerHTML = `<div class="alert alert-error">❌ Error: ${esc(error.message)}</div>`;
     })
     .finally(() => {
         if (submitButton) {
@@ -3766,15 +3766,15 @@ document.getElementById('createEvictionForm')?.addEventListener('submit', functi
     .then(response => response.json())
     .then(data => {
         if (data.success) {
-            resultDiv.innerHTML = `<div class="alert alert-success">✅ ${data.message}</div>`;
+            resultDiv.innerHTML = `<div class="alert alert-success">✅ ${esc(data.message)}</div>`;
             document.getElementById('createEvictionForm').reset();
             showToast('✅ Eviction notice issued!', 'success');
         } else {
-            resultDiv.innerHTML = `<div class="alert alert-error">❌ ${data.detail || 'Failed to issue eviction'}</div>`;
+            resultDiv.innerHTML = `<div class="alert alert-error">❌ ${esc(data.detail || 'Failed to issue eviction')}</div>`;
         }
     })
     .catch(error => {
-        resultDiv.innerHTML = `<div class="alert alert-error">❌ Error: ${error.message}</div>`;
+        resultDiv.innerHTML = `<div class="alert alert-error">❌ Error: ${esc(error.message)}</div>`;
     })
     .finally(() => {
         if (submitButton) {
@@ -3825,17 +3825,17 @@ async function submitTenantRequest() {
         });
         const data = await response.json();
         if (data.success) {
-            resultDiv.innerHTML = `<div class="alert alert-success">✅ ${data.message}</div>`;
+            resultDiv.innerHTML = `<div class="alert alert-success">✅ ${esc(data.message)}</div>`;
             document.getElementById('selectUserId').value = '';
             document.getElementById('selectPropertyId').value = '';
             document.getElementById('requestRentalStart').value = '';
             document.getElementById('requestRentalEnd').value = '';
             loadUsers();
         } else {
-            resultDiv.innerHTML = `<div class="alert alert-error">❌ ${data.detail || 'Failed to submit request'}</div>`;
+            resultDiv.innerHTML = `<div class="alert alert-error">❌ ${esc(data.detail || 'Failed to submit request')}</div>`;
         }
     } catch (error) {
-        resultDiv.innerHTML = `<div class="alert alert-error">❌ Error: ${error.message}</div>`;
+        resultDiv.innerHTML = `<div class="alert alert-error">❌ Error: ${esc(error.message)}</div>`;
     }
 }
 
@@ -3865,28 +3865,28 @@ async function loadBuildingsForManagement() {
                 html += `
                     <div class="building-card">
                         <div>
-                            <strong style="color:#8B5CF6;">${building.name}</strong>
-                            <span style="margin-left:0.75rem; color:#666; font-size:0.9rem;">${building.address}</span>
+                            <strong style="color:#8B5CF6;">${esc(building.name)}</strong>
+                            <span style="margin-left:0.75rem; color:#666; font-size:0.9rem;">${esc(building.address)}</span>
                             <br>
                             <small style="color:#666;">
-                                ${building.unit_type} | ${building.number_of_units} units | ${building.category}
-                                ${building.state ? `| ${building.state}` : ''}
+                                ${esc(building.unit_type)} | ${esc(building.number_of_units)} units | ${esc(building.category)}
+                                ${building.state ? `| ${esc(building.state)}` : ''}
                             </small>
                             <br>
                             <small style="color:#999;">
-                                Created: ${new Date(building.created_at).toLocaleDateString()} | 
-                                By: ${building.created_by_name || building.created_by || 'Unknown'}
-                                ${photoCount > 0 ? `| 📷 ${photoCount} photos` : ''}
+                                Created: ${esc(new Date(building.created_at).toLocaleDateString())} | 
+                                By: ${esc(building.created_by_name || building.created_by || 'Unknown')}
+                                ${photoCount > 0 ? `| 📷 ${esc(photoCount)} photos` : ''}
                             </small>
                         </div>
                         <div class="action-buttons">
-                            <button onclick="viewBuilding('${building._id || building.id}')" class="btn-view">
+                            <button onclick="viewBuilding('${escJs(building._id || building.id)}')" class="btn-view">
                                 👁️ View
                             </button>
-                            <button onclick="editBuilding('${building._id || building.id}')" class="btn-edit">
+                            <button onclick="editBuilding('${escJs(building._id || building.id)}')" class="btn-edit">
                                 ✏️ Edit
                             </button>
-                            <button onclick="deleteBuilding('${building._id || building.id}')" class="btn-delete">
+                            <button onclick="deleteBuilding('${escJs(building._id || building.id)}')" class="btn-delete">
                                 🗑️ Delete
                             </button>
                         </div>
@@ -3908,7 +3908,7 @@ async function loadBuildingsForManagement() {
         console.error('Error loading buildings:', error);
         container.innerHTML = `
             <div style="text-align:center; padding:2rem; background:#f8f9fa; border-radius:8px;">
-                <p style="color:#EF4444;">❌ Error loading buildings: ${error.message}</p>
+                <p style="color:#EF4444;">❌ Error loading buildings: ${esc(error.message)}</p>
                 <button onclick="loadBuildingsForManagement()" class="btn btn-primary" style="margin-top:0.5rem;">
                     🔄 Retry
                 </button>
@@ -3947,47 +3947,47 @@ async function loadPropertiesForManagement() {
                 let occupantDisplay = '';
                 if (!property.available && property.occupied_by) {
                     if (property.occupant_name) {
-                        occupantDisplay = `<span style="color:#8B5CF6;">👤 Occupant: ${property.occupant_name} (${property.occupied_by})</span>`;
+                        occupantDisplay = `<span style="color:#8B5CF6;">👤 Occupant: ${esc(property.occupant_name)} (${esc(property.occupied_by)})</span>`;
                     } else {
-                        occupantDisplay = `<span style="color:#8B5CF6;">👤 Occupant: ${property.occupied_by}</span>`;
+                        occupantDisplay = `<span style="color:#8B5CF6;">👤 Occupant: ${esc(property.occupied_by)}</span>`;
                     }
                 }
                 
                 html += `
                     <div class="property-card">
                         <div>
-                            <strong style="color:#8B5CF6;">${property.name}</strong>
-                            <span style="margin-left:0.75rem; color:#666; font-size:0.9rem;">${property.building_name || 'No Building'}</span>
+                            <strong style="color:#8B5CF6;">${esc(property.name)}</strong>
+                            <span style="margin-left:0.75rem; color:#666; font-size:0.9rem;">${esc(property.building_name || 'No Building')}</span>
                             <br>
                             <small style="color:#666;">
-                                ₦${property.price} | ${property.visibility || 'local'}
+                                ₦${esc(property.price)} | ${esc(property.visibility || 'local')}
                                 ${property.occupied_by ? `| ${occupantDisplay}` : ''}
                             </small>
                             <br>
                             <small style="color:#999;">
-                                Created: ${new Date(property.created_at).toLocaleDateString()} | 
-                                By: ${property.created_by_name || property.created_by || 'Unknown'}
-                                ${photoCount > 0 ? `| 📷 ${photoCount} photos` : ''}
+                                Created: ${esc(new Date(property.created_at).toLocaleDateString())} | 
+                                By: ${esc(property.created_by_name || property.created_by || 'Unknown')}
+                                ${photoCount > 0 ? `| 📷 ${esc(photoCount)} photos` : ''}
                             </small>
                             <br>
-                            <span class="badge ${statusClass}" style="font-size:0.7rem; padding:0.15rem 0.5rem;">
-                                ${statusText}
+                            <span class="badge ${esc(statusClass)}" style="font-size:0.7rem; padding:0.15rem 0.5rem;">
+                                ${esc(statusText)}
                             </span>
                             ${!property.available && property.rental_start_date && property.rental_end_date ? `
                             <br>
                             <small style="color:#666;">
-                                📅 Rental: ${property.rental_start_date} to ${property.rental_end_date}
+                                📅 Rental: ${esc(property.rental_start_date)} to ${esc(property.rental_end_date)}
                             </small>
                             ` : ''}
                         </div>
                         <div class="action-buttons">
-                            <button onclick="viewProperty('${property._id || property.id}')" class="btn-view">
+                            <button onclick="viewProperty('${escJs(property._id || property.id)}')" class="btn-view">
                                 👁️ View
                             </button>
-                            <button onclick="editProperty('${property._id || property.id}')" class="btn-edit">
+                            <button onclick="editProperty('${escJs(property._id || property.id)}')" class="btn-edit">
                                 ✏️ Edit
                             </button>
-                            <button onclick="deleteProperty('${property._id || property.id}')" class="btn-delete">
+                            <button onclick="deleteProperty('${escJs(property._id || property.id)}')" class="btn-delete">
                                 🗑️ Delete
                             </button>
                         </div>
@@ -4009,7 +4009,7 @@ async function loadPropertiesForManagement() {
         console.error('Error loading properties:', error);
         container.innerHTML = `
             <div style="text-align:center; padding:2rem; background:#f8f9fa; border-radius:8px;">
-                <p style="color:#EF4444;">❌ Error loading properties: ${error.message}</p>
+                <p style="color:#EF4444;">❌ Error loading properties: ${esc(error.message)}</p>
                 <button onclick="loadPropertiesForManagement()" class="btn btn-primary" style="margin-top:0.5rem;">
                     🔄 Retry
                 </button>
@@ -4099,38 +4099,38 @@ async function loadAllUsersForManagement() {
                         onmouseover="this.style.background='#f8f9fa'" 
                         onmouseout="this.style.background='white'">
                         <td style="padding:0.75rem;">
-                            <strong style="color:#8B5CF6;">${user.user_id}</strong>
+                            <strong style="color:#8B5CF6;">${esc(user.user_id)}</strong>
                         </td>
                         <td style="padding:0.75rem;">
-                            <strong>${fullName}</strong>
+                            <strong>${esc(fullName)}</strong>
                         </td>
                         <td style="padding:0.75rem;">
-                            <a href="mailto:${user.email}" style="color:#4B5563; text-decoration:none;">
-                                ${user.email}
+                            <a href="mailto:${esc(user.email)}" style="color:#4B5563; text-decoration:none;">
+                                ${esc(user.email)}
                             </a>
                         </td>
                         <td style="padding:0.75rem;">
-                            <span class="category-badge ${badgeClass}">
-                                ${category}
+                            <span class="category-badge ${esc(badgeClass)}">
+                                ${esc(category)}
                             </span>
                         </td>
                         <td style="padding:0.75rem;">
-                            <span style="color:${statusColor}; font-weight:500;">
-                                ${statusIcon} ${user.activity_status || 'Active'}
+                            <span style="color:${esc(statusColor)}; font-weight:500;">
+                                ${statusIcon} ${esc(user.activity_status || 'Active')}
                             </span>
                         </td>
                         <td style="padding:0.75rem;">
-                            <span style="color:${tenantStatusColor}; font-weight:500; font-size:0.85rem;">
+                            <span style="color:${esc(tenantStatusColor)}; font-weight:500; font-size:0.85rem;">
                                 ${tenantStatusDisplay}
                             </span>
                         </td>
                         <td style="padding:0.75rem; text-align:center;">
                             <div style="display:flex; gap:0.5rem; justify-content:center; flex-wrap:wrap;">
-                                <button onclick="viewUserDetails('${user.user_id}')" class="btn-view" style="padding:0.2rem 0.6rem; font-size:0.75rem;">
+                                <button onclick="viewUserDetails('${escJs(user.user_id)}')" class="btn-view" style="padding:0.2rem 0.6rem; font-size:0.75rem;">
                                     👁️ View
                                 </button>
                                 ${canDelete ? `
-                                <button onclick="deleteUserManagement('${user.user_id}')" class="btn-delete" style="padding:0.2rem 0.6rem; font-size:0.75rem;">
+                                <button onclick="deleteUserManagement('${escJs(user.user_id)}')" class="btn-delete" style="padding:0.2rem 0.6rem; font-size:0.75rem;">
                                     🗑️ Delete
                                 </button>
                                 ` : `
@@ -4146,7 +4146,7 @@ async function loadAllUsersForManagement() {
                     </tbody>
                 </table>
                 <div style="margin-top:0.5rem; color:#666; font-size:0.85rem;">
-                    Showing ${data.users.length} user(s)
+                    Showing ${esc(data.users.length)} user(s)
                 </div>
             </div>`;
             container.innerHTML = html;
@@ -4161,7 +4161,7 @@ async function loadAllUsersForManagement() {
         console.error('Error loading users:', error);
         container.innerHTML = `
             <div style="text-align:center; padding:2rem; background:#f8f9fa; border-radius:8px;">
-                <p style="color:#EF4444;">❌ Error loading users: ${error.message}</p>
+                <p style="color:#EF4444;">❌ Error loading users: ${esc(error.message)}</p>
                 <button onclick="loadAllUsersForManagement()" class="btn btn-primary" style="margin-top:0.5rem;">
                     🔄 Retry
                 </button>
@@ -4394,13 +4394,13 @@ async function editBuilding(buildingId) {
                             style="background:#EF4444; color:white; border:none; border-radius:50%; width:30px; height:30px; cursor:pointer; font-size:1.2rem;">×</button>
                 </div>
                 <form id="editBuildingForm" enctype="multipart/form-data">
-                    <input type="text" name="name" value="${building.name || ''}" placeholder="Building Name" class="form-control" required style="margin-bottom:0.5rem;">
-                    <textarea name="description" placeholder="Description" class="form-control" required style="margin-bottom:0.5rem;">${building.description || ''}</textarea>
-                    <input type="text" name="address" value="${building.address || ''}" placeholder="Address" class="form-control" required style="margin-bottom:0.5rem;">
-                    <input type="text" name="state" value="${building.state || ''}" placeholder="State" class="form-control" required style="margin-bottom:0.5rem;">
-                    <input type="text" name="unit_type" value="${building.unit_type || ''}" placeholder="Unit Type" class="form-control" required style="margin-bottom:0.5rem;">
-                    <input type="number" name="number_of_units" value="${building.number_of_units || ''}" placeholder="Number of Units" class="form-control" required style="margin-bottom:0.5rem;">
-                    <input type="text" name="category" value="${building.category || ''}" placeholder="Category" class="form-control" required style="margin-bottom:0.5rem;">
+                    <input type="text" name="name" value="${esc(building.name || '')}" placeholder="Building Name" class="form-control" required style="margin-bottom:0.5rem;">
+                    <textarea name="description" placeholder="Description" class="form-control" required style="margin-bottom:0.5rem;">${esc(building.description || '')}</textarea>
+                    <input type="text" name="address" value="${esc(building.address || '')}" placeholder="Address" class="form-control" required style="margin-bottom:0.5rem;">
+                    <input type="text" name="state" value="${esc(building.state || '')}" placeholder="State" class="form-control" required style="margin-bottom:0.5rem;">
+                    <input type="text" name="unit_type" value="${esc(building.unit_type || '')}" placeholder="Unit Type" class="form-control" required style="margin-bottom:0.5rem;">
+                    <input type="number" name="number_of_units" value="${esc(building.number_of_units || '')}" placeholder="Number of Units" class="form-control" required style="margin-bottom:0.5rem;">
+                    <input type="text" name="category" value="${esc(building.category || '')}" placeholder="Category" class="form-control" required style="margin-bottom:0.5rem;">
                     
                     <div style="border:1px dashed #ccc; padding:1rem; border-radius:8px; margin-bottom:0.5rem;">
                         <label style="display:block; margin-bottom:0.5rem; font-weight:500;">Add Photos (Optional - Max 4)</label>
@@ -4408,10 +4408,10 @@ async function editBuilding(buildingId) {
                         <small style="color:#666;">Leave empty to keep existing photos. Max 4 photos.</small>
                         ${building.photos && building.photos.length > 0 ? `
                             <div style="margin-top:0.5rem;">
-                                <p style="font-size:0.8rem; color:#666;">Current photos: ${building.photos.length}</p>
+                                <p style="font-size:0.8rem; color:#666;">Current photos: ${esc(building.photos.length)}</p>
                                 <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
                                     ${building.photos.slice(0, 4).map(photo => `
-                                        <img src="${photo}" style="width:60px; height:60px; object-fit:cover; border-radius:4px; border:1px solid #eee;">
+                                        <img src="${esc(photo)}" style="width:60px; height:60px; object-fit:cover; border-radius:4px; border:1px solid #eee;">
                                     `).join('')}
                                 </div>
                             </div>
@@ -4464,7 +4464,7 @@ async function editBuilding(buildingId) {
                     const data = await response.json();
                     
                     if (data.success) {
-                        resultDiv.innerHTML = `<div class="alert alert-success">✅ ${data.message}</div>`;
+                        resultDiv.innerHTML = `<div class="alert alert-success">✅ ${esc(data.message)}</div>`;
                         showToast('✅ Building updated successfully!', 'success');
                         setTimeout(() => {
                             document.getElementById('buildingEditForm')?.remove();
@@ -4472,10 +4472,10 @@ async function editBuilding(buildingId) {
                             loadBuildingsForManagement();
                         }, 1500);
                     } else {
-                        resultDiv.innerHTML = `<div class="alert alert-error">❌ ${data.detail || 'Failed to update building'}</div>`;
+                        resultDiv.innerHTML = `<div class="alert alert-error">❌ ${esc(data.detail || 'Failed to update building')}</div>`;
                     }
                 } catch (error) {
-                    resultDiv.innerHTML = `<div class="alert alert-error">❌ Error: ${error.message}</div>`;
+                    resultDiv.innerHTML = `<div class="alert alert-error">❌ Error: ${esc(error.message)}</div>`;
                 } finally {
                     if (submitButton) {
                         hideButtonSpinner(submitButton);
@@ -4532,7 +4532,7 @@ async function editProperty(propertyId) {
             let buildingOptions = '<option value="">Select Building</option>';
             buildings.forEach(b => {
                 const selected = b._id === prop.building_id || b.id === prop.building_id ? 'selected' : '';
-                buildingOptions += `<option value="${b._id || b.id}" ${selected}>${b.name}</option>`;
+                buildingOptions += `<option value="${esc(b._id || b.id)}" ${selected}>${esc(b.name)}</option>`;
             });
             
             editForm.innerHTML = `
@@ -4542,15 +4542,15 @@ async function editProperty(propertyId) {
                             style="background:#EF4444; color:white; border:none; border-radius:50%; width:30px; height:30px; cursor:pointer; font-size:1.2rem;">×</button>
                 </div>
                 <form id="editPropertyForm" enctype="multipart/form-data">
-                    <input type="text" name="name" value="${prop.name || ''}" placeholder="Property Name" class="form-control" required style="margin-bottom:0.5rem;">
-                    <textarea name="description" placeholder="Description" class="form-control" required style="margin-bottom:0.5rem;">${prop.description || ''}</textarea>
+                    <input type="text" name="name" value="${esc(prop.name || '')}" placeholder="Property Name" class="form-control" required style="margin-bottom:0.5rem;">
+                    <textarea name="description" placeholder="Description" class="form-control" required style="margin-bottom:0.5rem;">${esc(prop.description || '')}</textarea>
                     <select name="building_id" class="form-control" required style="margin-bottom:0.5rem;">
                         ${buildingOptions}
                     </select>
-                    <input type="number" name="price" value="${prop.price || ''}" placeholder="Price (₦)" class="form-control" required style="margin-bottom:0.5rem;">
+                    <input type="number" name="price" value="${esc(prop.price || '')}" placeholder="Price (₦)" class="form-control" required style="margin-bottom:0.5rem;">
                     <select name="visibility" class="form-control" style="margin-bottom:0.5rem;">
-                        <option value="local" ${prop.visibility === 'local' ? 'selected' : ''}>Local</option>
-                        <option value="public" ${prop.visibility === 'public' ? 'selected' : ''}>Public</option>
+                        <option value="local" ${esc(prop.visibility === 'local' ? 'selected' : '')}>Local</option>
+                        <option value="public" ${esc(prop.visibility === 'public' ? 'selected' : '')}>Public</option>
                     </select>
                     
                     <div style="border:1px dashed #ccc; padding:1rem; border-radius:8px; margin-bottom:0.5rem;">
@@ -4559,10 +4559,10 @@ async function editProperty(propertyId) {
                         <small style="color:#666;">Leave empty to keep existing photos. Max 4 photos.</small>
                         ${prop.photos && prop.photos.length > 0 ? `
                             <div style="margin-top:0.5rem;">
-                                <p style="font-size:0.8rem; color:#666;">Current photos: ${prop.photos.length}</p>
+                                <p style="font-size:0.8rem; color:#666;">Current photos: ${esc(prop.photos.length)}</p>
                                 <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
                                     ${prop.photos.slice(0, 4).map(photo => `
-                                        <img src="${photo}" style="width:60px; height:60px; object-fit:cover; border-radius:4px; border:1px solid #eee;">
+                                        <img src="${esc(photo)}" style="width:60px; height:60px; object-fit:cover; border-radius:4px; border:1px solid #eee;">
                                     `).join('')}
                                 </div>
                             </div>
@@ -4615,7 +4615,7 @@ async function editProperty(propertyId) {
                     const data = await response.json();
                     
                     if (data.success) {
-                        resultDiv.innerHTML = `<div class="alert alert-success">✅ ${data.message}</div>`;
+                        resultDiv.innerHTML = `<div class="alert alert-success">✅ ${esc(data.message)}</div>`;
                         showToast('✅ Property updated successfully!', 'success');
                         setTimeout(() => {
                             document.getElementById('propertyEditForm')?.remove();
@@ -4623,10 +4623,10 @@ async function editProperty(propertyId) {
                             loadPropertiesForManagement();
                         }, 1500);
                     } else {
-                        resultDiv.innerHTML = `<div class="alert alert-error">❌ ${data.detail || 'Failed to update property'}</div>`;
+                        resultDiv.innerHTML = `<div class="alert alert-error">❌ ${esc(data.detail || 'Failed to update property')}</div>`;
                     }
                 } catch (error) {
-                    resultDiv.innerHTML = `<div class="alert alert-error">❌ Error: ${error.message}</div>`;
+                    resultDiv.innerHTML = `<div class="alert alert-error">❌ Error: ${esc(error.message)}</div>`;
                 } finally {
                     if (submitButton) {
                         hideButtonSpinner(submitButton);

@@ -1,0 +1,93 @@
+"""Shared email + in-app notification helpers.
+
+These used to be copied into admin.py, chat.py, properties.py, payments.py,
+complaints.py and agreements.py, each with hard-coded EmailJS keys, and the
+agreements.py copy sent the wrong fields (so agreement emails never arrived).
+"""
+import os
+import logging
+from datetime import datetime
+from typing import Optional
+
+import requests
+
+from database import db, new_id
+
+logger = logging.getLogger(__name__)
+
+# No fallbacks: set these in the environment.
+EMAILJS_SERVICE_ID = os.getenv('EMAILJS_SERVICE_ID')
+EMAILJS_TEMPLATE_ID = os.getenv('EMAILJS_TEMPLATE_ID')
+EMAILJS_PUBLIC_KEY = os.getenv('EMAILJS_PUBLIC_KEY')
+EMAILJS_PRIVATE_KEY = os.getenv('EMAILJS_PRIVATE_KEY')  # optional; sent as accessToken
+EMAILJS_API_URL = 'https://api.emailjs.com/api/v1.0/email/send'
+SUPPORT_EMAIL = os.getenv('SUPPORT_EMAIL', 'geocorpsys@gmail.com')
+
+if not all([EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, EMAILJS_PUBLIC_KEY]):
+    logger.warning("EmailJS is not configured; emails will not be sent")
+
+
+def send_emailjs_notification(to_email: str, subject: str, body: str,
+                              template_params: Optional[dict] = None) -> bool:
+    """Send an email through the EmailJS template (fields: seller_email,
+    to_name, name, email, message, subject, product_name). Never raises."""
+    try:
+        if not all([EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, EMAILJS_PUBLIC_KEY]):
+            return False
+        if not to_email:
+            return False
+
+        params = {
+            'service_id': EMAILJS_SERVICE_ID,
+            'template_id': EMAILJS_TEMPLATE_ID,
+            'user_id': EMAILJS_PUBLIC_KEY,
+            'template_params': {
+                'seller_email': to_email,
+                'to_name': 'User',
+                'name': 'Xtopus Property Management',
+                'email': SUPPORT_EMAIL,
+                'message': body,
+                'subject': subject,
+                'product_name': 'Xtopus',
+            },
+        }
+        if EMAILJS_PRIVATE_KEY:
+            params['accessToken'] = EMAILJS_PRIVATE_KEY
+        if template_params:
+            params['template_params'].update(template_params)
+            # Recipient always wins over anything in template_params
+            params['template_params']['seller_email'] = to_email
+
+        response = requests.post(EMAILJS_API_URL, json=params,
+                                 headers={'Content-Type': 'application/json'}, timeout=30)
+        if response.status_code == 200:
+            logger.info("Email sent")
+            return True
+        logger.error(f"EmailJS error: HTTP {response.status_code}")
+        return False
+    except Exception as e:
+        logger.error(f"EmailJS exception: {e}")
+        return False
+
+
+def create_notification(user_id: str, notification_type: str, message: str,
+                        related_data: Optional[dict] = None) -> bool:
+    """Add an in-app notification. Never breaks the calling request: if the
+    data store is unavailable the notification is skipped and logged."""
+    if not user_id:
+        return False
+    try:
+        data = db.get_data()
+        data.setdefault("notifications", []).append({
+            "_id": new_id("notif"),
+            "user_id": user_id,
+            "type": notification_type,
+            "message": message,
+            "related_data": related_data or {},
+            "read": False,
+            "created_at": datetime.now().isoformat(),
+        })
+        return db.update_data(data)
+    except Exception as e:
+        logger.error(f"Could not create notification for {user_id}: {e}")
+        return False
