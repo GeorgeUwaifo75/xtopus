@@ -3,6 +3,8 @@ from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
+import hashlib
 import os
 from pathlib import Path
 import logging
@@ -50,6 +52,13 @@ async def _start_background_jobs():
     start_escalation_checker()
 
 
+@app.on_event("shutdown")
+async def _save_pending_changes():
+    # Render sends SIGTERM on deploys and when an idle instance sleeps:
+    # make sure changes held in memory reach JSONBin first.
+    db.flush(timeout=25)
+
+
 @app.exception_handler(DatabaseError)
 async def _database_error_handler(request: Request, exc: DatabaseError):
     logger.error(f"Database unavailable on {request.url.path}: {exc}")
@@ -66,6 +75,41 @@ else:
 
 # Templates
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
+
+
+def _asset_version() -> str:
+    """Fingerprint of everything in /static. Pages link to /static/...?v=<this>,
+    so browsers can cache the files for a year and still get new versions
+    as soon as a deploy changes them."""
+    digest = hashlib.sha1()
+    if STATIC_DIR.exists():
+        for path in sorted(STATIC_DIR.rglob("*")):
+            if path.is_file():
+                digest.update(path.name.encode())
+                digest.update(path.read_bytes())
+    return digest.hexdigest()[:10]
+
+
+templates.env.globals["asset_v"] = _asset_version()
+
+
+# Compress responses: the dashboard HTML/JSON shrinks by ~85%.
+app.add_middleware(GZipMiddleware, minimum_size=1000)
+
+
+@app.middleware("http")
+async def _cache_headers(request: Request, call_next):
+    response = await call_next(request)
+    path = request.url.path
+    if path.startswith("/static/"):
+        if request.query_params.get("v"):
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        else:
+            response.headers["Cache-Control"] = "public, max-age=3600"
+    elif response.headers.get("content-type", "").startswith("text/html"):
+        # Pages contain personal data: never let shared caches store them
+        response.headers.setdefault("Cache-Control", "private, no-store")
+    return response
 
 # Include routers
 app.include_router(auth.router, prefix="/api/auth", tags=["Authentication"])
@@ -376,7 +420,8 @@ async def health_check():
     """Health check endpoint"""
     try:
         db.get_data()
-        return {"status": "healthy"}
+        state = db.status()
+        return {"status": "healthy", "unsaved_changes": state["unsaved_changes"]}
     except Exception:
         # No record counts or error text on a public endpoint
         return JSONResponse(status_code=503, content={"status": "unhealthy"})

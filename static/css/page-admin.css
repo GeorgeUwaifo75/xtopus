@@ -1,0 +1,227 @@
+    .btn-delete {
+        background: #EF4444;
+        color: white;
+        border: none;
+        padding: 0.3rem 0.8rem;
+        border-radius: 4px;
+        cursor: pointer;
+        font-size: 0.8rem;
+        transition: background 0.2s;
+    }
+    .btn-delete:hover {
+        background: #DC2626;
+    }
+    .btn-manage {
+        background: #8B5CF6;
+        color: white;
+        border: none;
+        padding: 0.3rem 0.8rem;
+        border-radius: 4px;
+        cursor: pointer;
+        font-size: 0.8rem;
+        transition: background 0.2s;
+    }
+    .btn-manage:hover {
+        background: #7C3AED;
+    }
+    
+    .module-content {
+        animation: fadeSlideIn 0.3s ease;
+    }
+    
+    @keyframes fadeSlideIn {
+        from {
+            opacity: 0;
+            transform: translateY(-10px);
+        }
+        to {
+            opacity: 1;
+            transform: translateY(0);
+        }
+    }
+    
+    .team-card {
+        border: 1px solid #eee;
+        padding: 1rem 1.5rem;
+        border-radius: 8px;
+        margin-bottom: 0.75rem;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        transition: background 0.2s;
+    }
+    .team-card:hover {
+        background: #f8f9fa;
+    }
+    .team-card .badge {
+        padding: 0.25rem 0.75rem;
+        border-radius: 12px;
+        font-size: 0.8rem;
+        color: white;
+    }
+    .badge-sub-admin { background: #8B5CF6; }
+    .badge-agent { background: #F59E0B; }
+    .badge-active { background: #10B981; }
+    .badge-inactive { background: #EF4444; }
+    
+    .permission-tag {
+        display: inline-block;
+        padding: 0.15rem 0.5rem;
+        border-radius: 4px;
+        font-size: 0.7rem;
+        margin: 0.1rem;
+    }
+    .permission-tag.enabled {
+        background: #D1FAE5;
+        color: #065F46;
+    }
+    .permission-tag.disabled {
+        background: #FEE2E2;
+        color: #991B1B;
+    }
+    
+    .tenant-card {
+        border: 1px solid #eee;
+        padding: 1rem 1.5rem;
+        border-radius: 8px;
+        margin-bottom: 0.75rem;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        transition: background 0.2s;
+    }
+    .tenant-card:hover {
+        background: #f8f9fa;
+    }
+    .tenant-card .status-badge {
+        padding: 0.25rem 0.75rem;
+        border-radius: 12px;
+        font-size: 0.8rem;
+        font-weight: 500;
+    }
+    .status-active { background: #D1FAE5; color: #065F46; }
+    .status-expiring { background: #FEF3C7; color: #92400E; }
+    .status-overdue { background: #FEE2E2; color: #991B1B; }
+    
+    .notification-item {
+        padding: 0.75rem 1rem;
+        border-radius: 8px;
+        margin-bottom: 0.5rem;
+        border-left: 4px solid;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+    .notification-item.orange { border-left-color: #F59E0B; background: #FFFBEB; }
+    .notification-item.red { border-left-color: #EF4444; background: #FEF2F2; }
+    
+    /* New styles for user visibility */
+    .user-row-hidden {
+        display: none !important;
+    }
+    .category-badge {
+        display: inline-block;
+        padding: 0.2rem 0.6rem;
+        border-radius: 12px;
+        font-size: 0.75rem;
+        font-weight: 500;
+    }
+    .badge-super-admin { background: #7C3AED; color: white; }
+    .badge-admin { background: #8B5CF6; color: white; }
+    .badge-sub-admin { background: #A78BFA; color: white; }
+    .badge-agent { background: #F59E0B; color: white; }
+    .badge-tenant { background: #10B981; color: white; }
+    .badge-user { background: #9CA3AF; color: white; }
+
+
+
+.building-card, .property-card, .user-management-card {
+    border: 1px solid #eee;
+    padding: 1rem 1.5rem;
+    border-radius: 8px;
+    margin-bottom: 0.75rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    transition: background 0.2s;
+}
+.building-card:hover, .property-card:hover, .user-management-card:hover {
+    background: #f8f9fa;
+}
+.building-card .badge, .property-card .badge {
+    padding: 0.25rem 0.75rem;
+    border-radius: 12px;
+    font-size: 0.8rem;
+    color: white;
+}
+.badge-available { background: #10B981; }
+.badge-occupied { background: #EF4444; }
+.badge-pending { background: #F59E0B; }
+
+.action-buttons {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+.btn-edit {
+    background: #8B5CF6;
+    color: white;
+    border: none;
+    padding: 0.3rem 0.8rem;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 0.8rem;
+    transition: background 0.2s;
+}
+.btn-edit:hover {
+    background: #7C3AED;
+}
+.btn-delete {
+    background: #EF4444;
+    color: white;
+    border: none;
+    padding: 0.3rem 0.8rem;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 0.8rem;
+    transition: background 0.2s;
+}
+.btn-delete:hover {
+    background: #DC2626;
+}
+.btn-view {
+    background: #3B82F6;
+    color: white;
+    border: none;
+    padding: 0.3rem 0.8rem;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 0.8rem;
+    transition: background 0.2s;
+}
+.btn-view:hover {
+    background: #2563EB;
+}
+
+
+/* Responsive grid for admin modules */
+@media (max-width: 1400px) {
+    .admin-modules-grid {
+        grid-template-columns: repeat(4, 1fr) !important;
+    }
+}
+
+@media (max-width: 768px) {
+    .admin-modules-grid {
+        grid-template-columns: repeat(2, 1fr) !important;
+    }
+}
+
+@media (max-width: 480px) {
+    .admin-modules-grid {
+        grid-template-columns: 1fr !important;
+    }
+}

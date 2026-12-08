@@ -1,0 +1,1170 @@
+    // ============================================
+    // DROPDOWN TOGGLE FUNCTIONS (Mobile Friendly)
+    // ============================================
+    
+    function toggleDropdown(event, dropdownId) {
+        event.preventDefault();
+        event.stopPropagation();
+        
+        const dropdown = document.getElementById(dropdownId);
+        if (!dropdown) return;
+        
+        // Find the chevron icon for this dropdown
+        const toggle = event.currentTarget;
+        const chevron = toggle.querySelector('.chevron');
+        
+        // Close all other dropdowns
+        document.querySelectorAll('.dropdown-menu').forEach(function(menu) {
+            if (menu.id !== dropdownId) {
+                menu.classList.remove('show');
+                // Reset chevron for other dropdowns
+                const otherToggle = menu.closest('.dropdown').querySelector('.dropdown-toggle');
+                if (otherToggle) {
+                    const otherChevron = otherToggle.querySelector('.chevron');
+                    if (otherChevron) otherChevron.classList.remove('open');
+                }
+            }
+        });
+        
+        // Toggle this dropdown
+        dropdown.classList.toggle('show');
+        
+        // Toggle chevron rotation
+        if (chevron) {
+            chevron.classList.toggle('open');
+        }
+        
+        // On mobile, close the menu when a dropdown item is clicked
+        if (window.innerWidth <= 768) {
+            const items = dropdown.querySelectorAll('.dropdown-item');
+            items.forEach(function(item) {
+                item.addEventListener('click', function() {
+                    dropdown.classList.remove('show');
+                    if (chevron) chevron.classList.remove('open');
+                    // Also close the main mobile menu
+                    const menu = document.getElementById('navMenu');
+                    if (menu) {
+                        menu.classList.remove('mobile-open');
+                        const toggle = document.querySelector('.nav-toggle');
+                        if (toggle) {
+                            const icon = toggle.querySelector('i');
+                            if (icon) icon.className = 'fas fa-bars';
+                        }
+                    }
+                });
+            });
+        }
+    }
+    
+    // Close dropdowns when clicking outside
+    document.addEventListener('click', function(event) {
+        document.querySelectorAll('.dropdown-menu').forEach(function(menu) {
+            const parent = menu.closest('.dropdown');
+            if (parent && !parent.contains(event.target)) {
+                menu.classList.remove('show');
+                const chevron = parent.querySelector('.chevron');
+                if (chevron) chevron.classList.remove('open');
+            }
+        });
+    });
+    
+    // Close dropdowns when pressing Escape
+    document.addEventListener('keydown', function(event) {
+        if (event.key === 'Escape') {
+            document.querySelectorAll('.dropdown-menu.show').forEach(function(menu) {
+                menu.classList.remove('show');
+                const parent = menu.closest('.dropdown');
+                if (parent) {
+                    const chevron = parent.querySelector('.chevron');
+                    if (chevron) chevron.classList.remove('open');
+                }
+            });
+        }
+    });
+
+    // ============================================
+    // MENU TOGGLE (Hamburger) - FINAL FIX
+    // ============================================
+
+    function toggleMenu(event) {
+        if (event) {
+            event.preventDefault();
+            event.stopPropagation();
+        }
+        
+        const menu = document.getElementById('navMenu');
+        const toggle = document.querySelector('.nav-toggle');
+        
+        if (menu) {
+            // Toggle the 'mobile-open' class
+            menu.classList.toggle('mobile-open');
+            
+            // Change hamburger icon based on state
+            if (toggle) {
+                const icon = toggle.querySelector('i');
+                if (menu.classList.contains('mobile-open')) {
+                    icon.className = 'fas fa-times';
+                    console.log('Menu opened - showing X');
+                } else {
+                    icon.className = 'fas fa-bars';
+                    console.log('Menu closed - showing bars');
+                }
+            }
+        }
+    }
+
+    // Close menu when clicking outside
+    document.addEventListener('click', function(event) {
+        const menu = document.getElementById('navMenu');
+        const toggle = document.querySelector('.nav-toggle');
+        const navContainer = document.querySelector('.nav-container');
+        
+        if (menu && toggle && window.innerWidth <= 768) {
+            // Check if click is outside the nav container
+            if (navContainer && !navContainer.contains(event.target)) {
+                menu.classList.remove('mobile-open');
+                const icon = toggle.querySelector('i');
+                if (icon) icon.className = 'fas fa-bars';
+                console.log('Menu closed by outside click');
+            }
+        }
+    });
+
+    // Close menu on resize to desktop
+    window.addEventListener('resize', function() {
+        if (window.innerWidth > 768) {
+            const menu = document.getElementById('navMenu');
+            const toggle = document.querySelector('.nav-toggle');
+            if (menu) {
+                menu.classList.remove('mobile-open');
+            }
+            if (toggle) {
+                const icon = toggle.querySelector('i');
+                if (icon) icon.className = 'fas fa-bars';
+            }
+        }
+    });
+
+
+// ============================================
+// REPORT FUNCTIONS
+// ============================================
+
+function showReport(reportType) {
+    const reportNames = {
+        // EXISTING - Now will fetch data from API
+        'agents': 'All Agents Report',
+        'buildings': 'Buildings Report',
+        'properties': 'Properties Report',
+        // NEW
+        'complaints': 'All Complaints Report',
+        'rents_due': 'All Rents Due Report',
+        'pending_rents': 'All Pending Rents Report',
+        'paid_rents': 'All Paid Rents Report',
+        'additional_expenses': 'All Additional Expenses Report',
+        'pl': 'Profit & Loss Report'
+    };
+    
+    const reportIcons = {
+        // EXISTING
+        'agents': '👥',
+        'buildings': '🏗️',
+        'properties': '🏠',
+        // NEW
+        'complaints': '⚠️',
+        'rents_due': '⏰',
+        'pending_rents': '❗',
+        'paid_rents': '✅',
+        'additional_expenses': '💰',
+        'pl': '📊'
+    };
+    
+    showSpinner('Loading Report...', `Generating ${reportNames[reportType] || 'Report'}`);
+    
+    // Close the dropdown first
+    document.querySelectorAll('.dropdown-menu.show').forEach(function(menu) {
+        menu.classList.remove('show');
+        const parent = menu.closest('.dropdown');
+        if (parent) {
+            const chevron = parent.querySelector('.chevron');
+            if (chevron) chevron.classList.remove('open');
+        }
+    });
+    
+    // Close the main menu on mobile
+    const mainMenu = document.getElementById('navMenu');
+    if (mainMenu && window.innerWidth <= 768) {
+        mainMenu.classList.remove('mobile-open');
+        const toggle = document.querySelector('.nav-toggle');
+        if (toggle) {
+            const icon = toggle.querySelector('i');
+            if (icon) icon.className = 'fas fa-bars';
+        }
+    }
+    
+    // ALL reports now fetch data from API (no more toast notifications)
+    fetchReportData(reportType);
+}
+
+async function fetchReportData(reportType) {
+    try {
+        const response = await fetch(`/api/admin/reports/${reportType}`);
+        const data = await response.json();
+        
+        hideSpinner();
+        
+        if (data.success) {
+            // Display report in a modal
+            displayReportModal(reportType, data);
+        } else {
+            showToast('❌ Failed to load report: ' + (data.detail || 'Unknown error'), 'error');
+        }
+    } catch (error) {
+        hideSpinner();
+        showToast('❌ Error loading report: ' + error.message, 'error');
+    }
+}
+
+function displayReportModal(reportType, data) {
+    // Create or get modal container
+    let modal = document.getElementById('reportModal');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'reportModal';
+        modal.style.cssText = `
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.5);
+            z-index: 99999;
+            justify-content: center;
+            align-items: center;
+            backdrop-filter: blur(4px);
+        `;
+        document.body.appendChild(modal);
+    }
+    
+    const reportTitles = {
+        'complaints': 'All Complaints',
+        'rents_due': 'All Rents Due',
+        'pending_rents': 'All Pending Rents',
+        'paid_rents': 'All Paid Rents',
+        'additional_expenses': 'All Additional Expenses',
+        'pl': 'Profit & Loss Report'
+    };
+    
+    modal.innerHTML = `
+        <div style="background:white; border-radius:12px; max-width:900px; width:95%; max-height:90vh; overflow-y:auto; padding:2rem; position:relative; animation:scaleIn 0.3s ease;">
+            <button onclick="closeReportModal()" style="position:absolute; top:1rem; right:1rem; background:#EF4444; color:white; border:none; border-radius:50%; width:35px; height:35px; cursor:pointer; font-size:1.2rem;">×</button>
+            
+            <h2 style="color:#8B5CF6; margin-top:0; display:flex; align-items:center; gap:0.75rem;">
+                <span>${esc(reportTitles[reportType] || 'Report')}</span>
+                <span style="font-size:0.8rem; color:#666; font-weight:normal; margin-left:auto;">
+                    ${esc(new Date().toLocaleDateString())}
+                </span>
+            </h2>
+            
+            <div style="background:#f8f9fa; padding:1rem; border-radius:8px; margin:1rem 0;">
+                <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap:1rem;">
+                    <div><strong>Total Records:</strong> <span style="color:#8B5CF6;">${esc(data.count || data.data?.length || 0)}</span></div>
+                    ${data.summary ? `<div><strong>Summary:</strong> ${esc(data.summary)}</div>` : ''}
+                    ${data.totals ? `
+                        <div><strong>Income:</strong> <span style="color:#10B981;">₦${esc(data.totals.income.toLocaleString())}</span></div>
+                        <div><strong>Expenses:</strong> <span style="color:#EF4444;">₦${esc(data.totals.expenses.toLocaleString())}</span></div>
+                        <div><strong>Profit:</strong> <span style="color:${esc(data.totals.profit >= 0 ? '#10B981' : '#EF4444')};">₦${esc(data.totals.profit.toLocaleString())}</span></div>
+                    ` : ''}
+                </div>
+            </div>
+            
+            <div id="reportContent" style="margin-top:1rem;">
+                ${renderReportContent(reportType, data)}
+            </div>
+            
+            <div style="margin-top:1rem; display:flex; gap:0.5rem; flex-wrap:wrap;">
+                <button onclick="closeReportModal()" class="btn btn-secondary">Close</button>
+                <button onclick="exportReport('${escJs(reportType)}')" class="btn btn-primary" style="background:#10B981;">📥 Export CSV</button>
+            </div>
+        </div>
+    `;
+    
+    modal.style.display = 'flex';
+}
+
+function renderReportContent(reportType, data) {
+    const items = data.data || data.records || [];
+    
+    if (!items || items.length === 0) {
+        return `<div style="text-align:center; padding:2rem; color:#666;">No records found for this report.</div>`;
+    }
+    
+    let html = '<div style="overflow-x:auto;"><table style="width:100%; border-collapse:collapse; font-size:0.9rem;">';
+    
+    // Build table headers based on report type
+    let headers = [];
+    let rows = [];
+    
+    switch(reportType) {
+        case 'agents':
+            headers = ['#', 'Agent Name', 'Email', 'Phone', 'Properties', 'Tenants', 'Status', 'Created'];
+            rows = items.map((item, i) => [
+                i + 1,
+                esc(item.name || item.user_id || 'Unknown'),
+                esc(item.email || 'N/A'),
+                esc(item.phone || 'N/A'),
+                esc(item.property_count || 0),
+                esc(item.tenant_count || 0),
+                `<span style="background:${esc(item.status === 'Active' ? '#D1FAE5' : '#FEE2E2')}; color:${esc(item.status === 'Active' ? '#065F46' : '#991B1B')}; padding:0.2rem 0.6rem; border-radius:12px; font-size:0.75rem;">${esc(item.status || 'Unknown')}</span>`,
+                esc(item.created_at ? new Date(item.created_at).toLocaleDateString() : 'N/A')
+            ]);
+            break;
+            
+        case 'buildings':
+            headers = ['#', 'Building Name', 'Address', 'State', 'Units', 'Properties', 'Available', 'Occupied'];
+            rows = items.map((item, i) => [
+                i + 1,
+                esc(item.name || 'Unknown'),
+                esc(item.address || 'N/A'),
+                esc(item.state || 'N/A'),
+                esc(item.number_of_units || 0),
+                esc(item.property_count || 0),
+                `<span style="color:#10B981;">${esc(item.available_count || 0)}</span>`,
+                `<span style="color:#EF4444;">${esc(item.occupied_count || 0)}</span>`
+            ]);
+            break;
+            
+        case 'properties':
+            headers = ['#', 'Property Name', 'Building', 'Price', 'Status', 'Occupant', 'Created By'];
+            rows = items.map((item, i) => [
+                i + 1,
+                esc(item.name || 'Unknown'),
+                esc(item.building_name || 'N/A'),
+                `₦${Number(item.price || 0).toLocaleString()}`,
+                `<span style="background:${esc(item.available ? '#D1FAE5' : '#FEE2E2')}; color:${esc(item.available ? '#065F46' : '#991B1B')}; padding:0.2rem 0.6rem; border-radius:12px; font-size:0.75rem;">${esc(item.available ? 'Available' : 'Occupied')}</span>`,
+                esc(item.occupant || 'Vacant'),
+                esc(item.created_by || 'Unknown')
+            ]);
+            break;
+            
+        case 'complaints':
+            headers = ['#', 'User', 'Subject', 'Status', 'Created'];
+            rows = items.map((item, i) => [
+                i + 1,
+                esc(item.user_id || item.created_by || 'Unknown'),
+                esc(item.subject || item.title || 'No subject'),
+                `<span style="background:${esc(item.status === 'resolved' ? '#D1FAE5' : item.status === 'escalated' ? '#FEF3C7' : '#FEE2E2')}; color:${esc(item.status === 'resolved' ? '#065F46' : item.status === 'escalated' ? '#92400E' : '#991B1B')}; padding:0.2rem 0.6rem; border-radius:12px; font-size:0.75rem;">${esc(item.status || 'Open')}</span>`,
+                esc(item.created_at ? new Date(item.created_at).toLocaleDateString() : 'N/A')
+            ]);
+            break;
+            
+        case 'rents_due':
+        case 'pending_rents':
+        case 'paid_rents':
+            headers = ['#', 'Tenant', 'Property', 'Amount', 'Due Date', 'Status'];
+            rows = items.map((item, i) => [
+                i + 1,
+                esc(item.tenant_name || item.user_id || 'Unknown'),
+                esc(item.property_name || 'N/A'),
+                `₦${Number(item.amount || item.rent_amount || 0).toLocaleString()}`,
+                esc(item.due_date || item.rental_end_date || 'N/A'),
+                `<span style="background:${esc(item.status === 'paid' ? '#D1FAE5' : item.status === 'overdue' ? '#FEE2E2' : '#FEF3C7')}; color:${esc(item.status === 'paid' ? '#065F46' : item.status === 'overdue' ? '#991B1B' : '#92400E')}; padding:0.2rem 0.6rem; border-radius:12px; font-size:0.75rem;">${esc(item.status || 'Pending')}</span>`
+            ]);
+            break;
+            
+        case 'additional_expenses':
+            headers = ['#', 'Description', 'Category', 'Amount', 'Date', 'Status'];
+            rows = items.map((item, i) => [
+                i + 1,
+                esc(item.description || item.name || 'N/A'),
+                esc(item.category || 'General'),
+                `₦${Number(item.amount || 0).toLocaleString()}`,
+                esc(item.date ? new Date(item.date).toLocaleDateString() : 'N/A'),
+                esc(item.status || 'Pending')
+            ]);
+            break;
+            
+        case 'pl':
+            headers = ['#', 'Category', 'Description', 'Amount', 'Type', 'Date'];
+            rows = items.map((item, i) => [
+                i + 1,
+                esc(item.category || 'General'),
+                esc(item.description || item.name || 'N/A'),
+                `₦${Number(item.amount || 0).toLocaleString()}`,
+                `<span style="color:${esc(item.type === 'income' ? '#10B981' : '#EF4444')};">${esc(item.type || 'Expense')}</span>`,
+                esc(item.date ? new Date(item.date).toLocaleDateString() : 'N/A')
+            ]);
+            break;
+            
+        default:
+            headers = Object.keys(items[0] || {});
+            rows = items.map(item => headers.map(key => esc(item[key] || 'N/A')));
+    }
+    
+    // Build table
+    html += '<thead><tr style="background:#f3f0ff;">';
+    headers.forEach(h => {
+        html += `<th style="padding:0.75rem; text-align:left; border-bottom:2px solid #8B5CF6; font-weight:600; color:#4B5563;">${h}</th>`;
+    });
+    html += '</tr></thead><tbody>';
+    
+    rows.forEach(row => {
+        html += '<tr style="border-bottom:1px solid #f0f0f0;">';
+        row.forEach(cell => {
+            html += `<td style="padding:0.75rem; color:#4B5563;">${cell}</td>`;
+        });
+        html += '</tr>';
+    });
+    
+    html += '</tbody></table></div>';
+    
+    return html;
+}
+
+function closeReportModal() {
+    const modal = document.getElementById('reportModal');
+    if (modal) modal.style.display = 'none';
+}
+
+function exportReport(reportType) {
+    const modal = document.getElementById('reportModal');
+    if (!modal) return;
+    
+    const content = document.getElementById('reportContent');
+    if (!content) return;
+    
+    const table = content.querySelector('table');
+    if (!table) {
+        showToast('❌ No data to export', 'error');
+        return;
+    }
+    
+    // Convert table to CSV
+    let csv = '';
+    const rows = table.querySelectorAll('tr');
+    rows.forEach(row => {
+        const cells = row.querySelectorAll('th, td');
+        const rowData = [];
+        cells.forEach(cell => {
+            let text = cell.textContent.trim();
+            // Remove extra spaces and clean up
+            text = text.replace(/\s+/g, ' ').replace(/,/g, ';');
+            rowData.push(text);
+        });
+        csv += rowData.join(',') + '\n';
+    });
+    
+    // Download CSV
+    const blob = new Blob([csv], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${reportType}_report_${new Date().toISOString().slice(0,10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    
+    showToast('✅ Report exported successfully!', 'success');
+}
+
+
+    // ============================================
+    // DATABASE FUNCTIONS (Super Admin only)
+    // ============================================
+    
+    async function backupDatabase() {
+        if (!confirm('Are you sure you want to backup the database? This will download a copy of all data.')) {
+            return;
+        }
+        
+        showSpinner('Backing up Database...', 'Please wait while we create a backup');
+        
+        try {
+            const response = await fetch('/api/admin/backup_database');
+            const data = await response.json();
+            
+            hideSpinner();
+            
+            if (data.success) {
+                // Create a download link for the backup file
+                const blob = new Blob([JSON.stringify(data.data, null, 2)], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `xtopus_backup_${new Date().toISOString().slice(0,10)}.json`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+                
+                showToast('✅ Database backup created successfully!', 'success');
+            } else {
+                showToast('❌ Backup failed: ' + (data.detail || 'Unknown error'), 'error');
+            }
+        } catch (error) {
+            hideSpinner();
+            showToast('❌ Error creating backup: ' + error.message, 'error');
+        }
+        
+        // Close dropdown
+        document.querySelectorAll('.dropdown-menu.show').forEach(function(menu) {
+            menu.classList.remove('show');
+            const parent = menu.closest('.dropdown');
+            if (parent) {
+                const chevron = parent.querySelector('.chevron');
+                if (chevron) chevron.classList.remove('open');
+            }
+        });
+    }
+    
+    async function restoreDatabase() {
+        // Create a file input
+        const fileInput = document.createElement('input');
+        fileInput.type = 'file';
+        fileInput.accept = '.json';
+        
+        fileInput.onchange = async function(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            
+            if (!confirm('WARNING: Restoring will overwrite all existing data. Are you sure you want to continue?')) {
+                return;
+            }
+            
+            showSpinner('Restoring Database...', 'Please wait while we restore from backup');
+            
+            try {
+                const reader = new FileReader();
+                reader.onload = async function(e) {
+                    try {
+                        const data = JSON.parse(e.target.result);
+                        
+                        const response = await fetch('/api/admin/restore_database', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(data)
+                        });
+                        
+                        const result = await response.json();
+                        hideSpinner();
+                        
+                        if (result.success) {
+                            showToast('✅ Database restored successfully!', 'success');
+                            setTimeout(function() {
+                                location.reload();
+                            }, 2000);
+                        } else {
+                            showToast('❌ Restore failed: ' + (result.detail || 'Unknown error'), 'error');
+                        }
+                    } catch (parseError) {
+                        hideSpinner();
+                        showToast('❌ Invalid backup file format', 'error');
+                    }
+                };
+                reader.readAsText(file);
+            } catch (error) {
+                hideSpinner();
+                showToast('❌ Error restoring database: ' + error.message, 'error');
+            }
+        };
+        
+        fileInput.click();
+        
+        // Close dropdown
+        document.querySelectorAll('.dropdown-menu.show').forEach(function(menu) {
+            menu.classList.remove('show');
+            const parent = menu.closest('.dropdown');
+            if (parent) {
+                const chevron = parent.querySelector('.chevron');
+                if (chevron) chevron.classList.remove('open');
+            }
+        });
+    }
+
+    // ============================================
+    // LOADING SPINNER FUNCTIONS
+    // ============================================
+    function showSpinner(text = 'Loading...', subtext = 'Please wait') {
+        const overlay = document.getElementById('loadingSpinner');
+        if (overlay) {
+            document.getElementById('spinnerText').textContent = text;
+            document.getElementById('spinnerSubtext').textContent = subtext;
+            overlay.classList.add('active');
+        }
+    }
+    
+    function hideSpinner() {
+        const overlay = document.getElementById('loadingSpinner');
+        if (overlay) {
+            overlay.classList.remove('active');
+        }
+    }
+    
+    function showButtonSpinner(button) {
+        if (button) {
+            const originalText = button.textContent;
+            button.dataset.originalText = originalText;
+            button.innerHTML = '<span class="spinner-small"></span> Processing...';
+            button.classList.add('btn-loading');
+            button.disabled = true;
+        }
+    }
+    
+    function hideButtonSpinner(button) {
+        if (button) {
+            button.innerHTML = button.dataset.originalText || 'Submit';
+            button.classList.remove('btn-loading');
+            button.disabled = false;
+        }
+    }
+
+    // ============================================
+    // NOTIFICATION SYSTEM
+    // ============================================
+    
+    // Fetch notification counts and update badge
+    async function updateNotificationBadge() {
+        try {
+            const response = await fetch('/api/admin/get_notification_counts');
+            const data = await response.json();
+            
+            if (data.success && data.counts) {
+                const badge = document.getElementById('notificationBadge');
+                const total = data.counts.total || 0;
+                
+                if (total > 0) {
+                    badge.textContent = total > 99 ? '99+' : total;
+                    badge.classList.remove('zero');
+                } else {
+                    badge.classList.add('zero');
+                }
+                
+                // Update dropdown content
+                updateNotificationDropdown(data.counts);
+            }
+        } catch (error) {
+            console.error('Error fetching notification counts:', error);
+        }
+    }
+    
+    // Update notification dropdown content - Role-based display
+    function updateNotificationDropdown(counts) {
+        const list = document.getElementById('notificationList');
+        if (!list) return;
+        
+        let items = [];
+        let hasNotifications = false;
+        
+        // Get user role from the page context (passed from server)
+        let userRole = '';
+        if (XT.userId) {
+        userRole = XT.userCategory;
+        }
+        
+        // Pending Tenants (only for admins and sub-admins)
+        if (counts.pending_tenants > 0 && ['Super Administrator', 'Administrator', 'Sub-Administrator'].includes(userRole)) {
+            hasNotifications = true;
+            let description = 'Users waiting for tenant approval';
+            if (userRole === 'Sub-Administrator') {
+                description = 'Users you created waiting for tenant approval';
+            }
+            items.push({
+                icon: '🟡',
+                title: `${counts.pending_tenants} Pending Tenant${counts.pending_tenants > 1 ? 's' : ''}`,
+                description: description,
+                badge: counts.pending_tenants,
+                class: 'pending-tenant',
+                action: '/dashboard#pendingTenants'
+            });
+        }
+        
+        // Pending Payments (for admins, sub-admins, and agents)
+        if (counts.pending_payments > 0 && ['Super Administrator', 'Administrator', 'Sub-Administrator', 'Agent'].includes(userRole)) {
+            hasNotifications = true;
+            let description = 'Tenants awaiting payment verification';
+            if (userRole === 'Agent') {
+                description = 'Your tenants awaiting payment verification';
+            } else if (userRole === 'Sub-Administrator') {
+                description = 'Tenants under your management awaiting payment verification';
+            }
+            items.push({
+                icon: '💳',
+                title: `${counts.pending_payments} Pending Payment${counts.pending_payments > 1 ? 's' : ''}`,
+                description: description,
+                badge: counts.pending_payments,
+                class: 'pending-payment',
+                action: '/dashboard#pendingPayments'
+            });
+        }
+        
+        // Unread Messages (all users)
+        if (counts.unread_messages > 0) {
+            hasNotifications = true;
+            items.push({
+                icon: '💬',
+                title: `${counts.unread_messages} Unread Message${counts.unread_messages > 1 ? 's' : ''}`,
+                description: 'New chat messages from users',
+                badge: counts.unread_messages,
+                class: 'unread-message',
+                action: '/dashboard#chat'
+            });
+        }
+        
+        // Build the dropdown HTML
+        if (!hasNotifications) {
+            list.innerHTML = `
+                <div class="notification-empty">
+                    <i class="fas fa-bell-slash"></i>
+                    <p>All caught up! No notifications.</p>
+                </div>
+            `;
+            return;
+        }
+        
+        let html = '';
+        items.forEach(item => {
+            html += `
+                <div class="notification-dropdown-item ${esc(item.class)}" onclick="handleNotificationClick('${escJs(item.action)}')">
+                    <span class="icon">${esc(item.icon)}</span>
+                    <div class="content">
+                        <div class="title">${esc(item.title)}</div>
+                        <div class="description">${esc(item.description)}</div>
+                    </div>
+                    <span class="badge-count">${esc(item.badge)}</span>
+                </div>
+            `;
+        });
+        
+        list.innerHTML = html;
+    }
+
+    // Handle notification click
+    function handleNotificationClick(action) {
+        // Close dropdown
+        document.getElementById('notificationDropdown').classList.remove('show');
+        
+        // Navigate to the action URL
+        if (action && action !== '#') {
+            window.location.href = action;
+        }
+    }
+    
+    // Toggle notification dropdown
+    function toggleNotificationDropdown(event) {
+        event.preventDefault();
+        event.stopPropagation();
+        
+        const dropdown = document.getElementById('notificationDropdown');
+        dropdown.classList.toggle('show');
+        
+        // If opening, refresh the counts
+        if (dropdown.classList.contains('show')) {
+            updateNotificationBadge();
+        }
+    }
+    
+    // Mark all notifications as read
+    async function markAllAsRead(event) {
+        if (event) {
+            event.stopPropagation();
+        }
+        
+        try {
+            const response = await fetch('/api/admin/mark_notifications_read', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' }
+            });
+            const data = await response.json();
+            
+            if (data.success) {
+                updateNotificationBadge();
+                // Close dropdown
+                document.getElementById('notificationDropdown').classList.remove('show');
+                // Show toast notification
+                showToast('✅ All notifications marked as read', 'success');
+            }
+        } catch (error) {
+            console.error('Error marking notifications as read:', error);
+        }
+    }
+    
+    // Close notification dropdown when clicking outside
+    document.addEventListener('click', function(event) {
+        const container = document.querySelector('.notification-badge-container');
+        const dropdown = document.getElementById('notificationDropdown');
+        
+        if (container && dropdown && !container.contains(event.target)) {
+            dropdown.classList.remove('show');
+        }
+    });
+    
+    // ============================================
+    // TOAST NOTIFICATION (if not already defined)
+    // ============================================
+    function showToast(message, type = 'success') {
+        // Remove existing toast
+        const existing = document.querySelector('.toast-notification');
+        if (existing) existing.remove();
+        
+        const colors = {
+            success: '#10B981',
+            error: '#EF4444',
+            warning: '#F59E0B',
+            info: '#8B5CF6'
+        };
+        
+        const toast = document.createElement('div');
+        toast.className = 'toast-notification';
+        toast.style.cssText = `
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            background: white;
+            padding: 1rem 1.5rem;
+            border-radius: 0.5rem;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            z-index: 99999;
+            border-left: 4px solid ${colors[type] || '#8B5CF6'};
+            max-width: 450px;
+            animation: slideIn 0.3s ease;
+            font-family: Arial, sans-serif;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        `;
+        
+        const icons = {
+            success: '✅',
+            error: '❌',
+            warning: '⚠️',
+            info: 'ℹ️'
+        };
+        
+        toast.innerHTML = `
+            <div style="display:flex; align-items:center; gap:0.75rem;">
+                <span style="font-size:1.25rem;">${esc(icons[type] || 'ℹ️')}</span>
+                <span style="white-space:pre-line;">${esc(message)}</span>
+            </div>
+            <button onclick="this.parentElement.remove()" 
+                    style="background:none; border:none; font-size:1.5rem; cursor:pointer; color:#9CA3AF; padding:0 0 0 1rem;">
+                ×
+            </button>
+        `;
+        
+        document.body.appendChild(toast);
+        
+        setTimeout(() => {
+            toast.style.opacity = '0';
+            toast.style.transition = 'opacity 0.3s ease';
+            setTimeout(() => toast.remove(), 300);
+        }, 5000);
+    }
+
+    // ============================================
+    // NAVIGATION FUNCTIONS
+    // ============================================
+    
+    function showHelp() {
+        alert('❓ Help Center\n\nXtopus Property Management System\n\nFor assistance, please contact:\nEmail: geocorpsys@gmail.com\nPhone: 09038197586');
+        // Close any open dropdowns
+        document.querySelectorAll('.dropdown-menu.show').forEach(function(menu) {
+            menu.classList.remove('show');
+            const parent = menu.closest('.dropdown');
+            if (parent) {
+                const chevron = parent.querySelector('.chevron');
+                if (chevron) chevron.classList.remove('open');
+            }
+        });
+    }
+    
+    function showAbout() {
+        alert('🐙 About Xtopus\n\nXtopus is a holistic property rental management system designed to make managing properties refreshing and relaxing again.\n\nThe name comes from the Octopus with its 8 tentacles, symbolizing organized and coordinated connections.\n\nVersion: 1.0.0\n© 2026 Xtopus');
+        document.querySelectorAll('.dropdown-menu.show').forEach(function(menu) {
+            menu.classList.remove('show');
+            const parent = menu.closest('.dropdown');
+            if (parent) {
+                const chevron = parent.querySelector('.chevron');
+                if (chevron) chevron.classList.remove('open');
+            }
+        });
+    }
+    
+    function showContact() {
+        alert('📧 Contact Us\n\nEmail: geocorpsys@gmail.com\nTelephone: 09038197586\n\nWe\'d love to hear from you!');
+        document.querySelectorAll('.dropdown-menu.show').forEach(function(menu) {
+            menu.classList.remove('show');
+            const parent = menu.closest('.dropdown');
+            if (parent) {
+                const chevron = parent.querySelector('.chevron');
+                if (chevron) chevron.classList.remove('open');
+            }
+        });
+    }
+    
+    // ============================================
+    // FORM SUBMISSION WITH SPINNER
+    // ============================================
+    document.addEventListener('DOMContentLoaded', function() {
+        // Login form
+        const loginForm = document.querySelector('form[action="/api/auth/login"]');
+        if (loginForm) {
+            loginForm.addEventListener('submit', function(e) {
+                showSpinner('Logging in...', 'Please wait while we verify your credentials');
+            });
+        }
+        
+        // Signup form
+        const signupForm = document.getElementById('signupForm');
+        if (signupForm) {
+            signupForm.addEventListener('submit', function(e) {
+                showSpinner('Creating your account...', 'Please wait while we set up your profile');
+            });
+        }
+        
+        // Initialize notification badge
+        if (XT.loggedIn) {
+        updateNotificationBadge();
+        // Refresh every 60 s, but not while the tab is in the background
+        setInterval(function() {
+            if (!document.hidden) updateNotificationBadge();
+        }, 60000);
+        }
+    });
+    
+    // Update when page becomes visible again
+    document.addEventListener('visibilitychange', function() {
+        if (!document.hidden) {
+            if (XT.loggedIn) {
+            updateNotificationBadge();
+            }
+        }
+    });
+    
+    // Check if user is logged in
+    function checkAuth() {
+        const token = document.cookie.split('; ').find(row => row.startsWith('session_token='));
+        return !!token;
+    }
+
+
+// ============================================
+// RESET DATABASE (Super Admin only)
+// ============================================
+
+async function resetDatabase() {
+    // First confirmation
+    if (!confirm('⚠️ WARNING: This will DELETE ALL application data including:\n\n' +
+                 '• All users (except Super Admin)\n' +
+                 '• All buildings\n' +
+                 '• All properties\n' +
+                 '• All photos (from Firebase storage)\n' +
+                 '• All payments, complaints, agreements\n' +
+                 '• All chat messages and notifications\n\n' +
+                 'ONLY the Super Administrator account will remain.\n\n' +
+                 'Are you sure you want to continue?')) {
+        return;
+    }
+    
+    // Second confirmation with password
+    const password = prompt('Enter your Super Admin password to confirm database reset:');
+    if (password === null) return;
+    if (!password || password.trim() === '') {
+        showToast('❌ Password is required to reset the database.', 'error');
+        return;
+    }
+    
+    showSpinner('Resetting Database...', 'This will delete all application data. Please wait...');
+    
+    try {
+        const response = await fetch('/api/admin/reset_database', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ password: password.trim() })
+        });
+        
+        const data = await response.json();
+        hideSpinner();
+        
+        if (data.success) {
+            showToast('✅ Database has been reset successfully! Only Super Admin account remains.', 'success');
+            // Redirect to home page after reset
+            setTimeout(function() {
+                window.location.href = '/';
+            }, 3000);
+        } else {
+            showToast('❌ Failed to reset database: ' + (data.detail || 'Unknown error'), 'error');
+        }
+    } catch (error) {
+        hideSpinner();
+        showToast('❌ Error resetting database: ' + error.message, 'error');
+    }
+    
+    // Close dropdown
+    document.querySelectorAll('.dropdown-menu.show').forEach(function(menu) {
+        menu.classList.remove('show');
+        const parent = menu.closest('.dropdown');
+        if (parent) {
+            const chevron = parent.querySelector('.chevron');
+            if (chevron) chevron.classList.remove('open');
+        }
+    });
+}
+
+
+// ============================================
+// SUPER ADMIN UPGRADE MODULE
+// ============================================
+
+async function showSuperAdminUpgrade() {
+    // Create modal for Super Admin upgrade
+    let modal = document.getElementById('superAdminUpgradeModal');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'superAdminUpgradeModal';
+        modal.style.cssText = `
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.5);
+            z-index: 99999;
+            justify-content: center;
+            align-items: center;
+            backdrop-filter: blur(4px);
+        `;
+        document.body.appendChild(modal);
+    }
+    
+    // Load users with free status
+    modal.innerHTML = `
+        <div style="background:white; border-radius:12px; max-width:700px; width:95%; max-height:90vh; overflow-y:auto; padding:2rem; position:relative; animation:scaleIn 0.3s ease;">
+            <button onclick="closeSuperAdminUpgrade()" style="position:absolute; top:1rem; right:1rem; background:#EF4444; color:white; border:none; border-radius:50%; width:35px; height:35px; cursor:pointer; font-size:1.2rem;">×</button>
+            
+            <h2 style="color:#8B5CF6; margin-top:0; display:flex; align-items:center; gap:0.75rem;">
+                <span>⬆️ Super Admin - Upgrade User</span>
+            </h2>
+            <p style="color:#666;">Manually upgrade a free user to a paid account. All users created by this user will also be upgraded.</p>
+            
+            <div style="margin:1rem 0;">
+                <label style="display:block; margin-bottom:0.25rem; font-weight:500;">Select User to Upgrade</label>
+                <select id="superAdminUpgradeUser" class="form-control" style="width:100%;">
+                    <option value="">Loading users...</option>
+                </select>
+            </div>
+            
+            <div id="superAdminUpgradeResult" style="margin-top:1rem;"></div>
+            
+            <div style="display:flex; gap:0.5rem; margin-top:1rem;">
+                <button onclick="performSuperAdminUpgrade()" class="btn btn-primary" style="background:#10B981;">
+                    ⬆️ Upgrade to Paid
+                </button>
+                <button onclick="closeSuperAdminUpgrade()" class="btn btn-secondary">Cancel</button>
+            </div>
+        </div>
+    `;
+    
+    modal.style.display = 'flex';
+    
+    // Load free users
+    try {
+        const response = await fetch('/api/admin/get_users');
+        const data = await response.json();
+        
+        if (data.success) {
+            const select = document.getElementById('superAdminUpgradeUser');
+            const freeUsers = data.users.filter(u => 
+                u.payment_status === 'free' && 
+                u.user_category !== 'Super Administrator'
+            );
+            
+            if (freeUsers.length === 0) {
+                select.innerHTML = '<option value="">No free users available to upgrade</option>';
+            } else {
+                select.innerHTML = '<option value="">-- Select User --</option>';
+                freeUsers.forEach(user => {
+                    const option = document.createElement('option');
+                    option.value = user.user_id;
+                    const name = `${user.first_name || ''} ${user.last_name || ''}`.trim() || user.user_id;
+                    option.textContent = `${user.user_id} - ${name} (${user.user_category || 'User'})`;
+                    select.appendChild(option);
+                });
+            }
+        }
+    } catch (error) {
+        console.error('Error loading users:', error);
+        document.getElementById('superAdminUpgradeUser').innerHTML = '<option value="">Error loading users</option>';
+    }
+    
+    // Close dropdown
+    document.querySelectorAll('.dropdown-menu.show').forEach(function(menu) {
+        menu.classList.remove('show');
+        const parent = menu.closest('.dropdown');
+        if (parent) {
+            const chevron = parent.querySelector('.chevron');
+            if (chevron) chevron.classList.remove('open');
+        }
+    });
+}
+
+function closeSuperAdminUpgrade() {
+    const modal = document.getElementById('superAdminUpgradeModal');
+    if (modal) modal.style.display = 'none';
+}
+
+async function performSuperAdminUpgrade() {
+    const userId = document.getElementById('superAdminUpgradeUser').value;
+    const resultDiv = document.getElementById('superAdminUpgradeResult');
+    const upgradeButton = document.querySelector('#superAdminUpgradeModal .btn-primary');
+    
+    if (!userId) {
+        alert('Please select a user to upgrade.');
+        return;
+    }
+    
+    if (!confirm(`Are you sure you want to upgrade ${userId} to a paid account?\n\nAll users created by this user will also be upgraded.`)) {
+        return;
+    }
+    
+    if (upgradeButton) {
+        showButtonSpinner(upgradeButton);
+    }
+    resultDiv.innerHTML = '<div style="color:#8B5CF6;">⏳ Processing upgrade...</div>';
+    
+    try {
+        const response = await fetch('/api/admin/super_admin_upgrade_user', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ user_id: userId })
+        });
+        const data = await response.json();
+        
+        if (data.success) {
+            resultDiv.innerHTML = `
+                <div class="alert alert-success">
+                    ✅ ${esc(data.message)}
+                    ${data.children_upgraded && data.children_upgraded.length > 0 ? 
+                        `<br><br>Also upgraded: ${esc(data.children_upgraded.join(', '))}` : ''}
+                </div>
+            `;
+            showToast('✅ User upgraded successfully!', 'success');
+            setTimeout(() => closeSuperAdminUpgrade(), 3000);
+        } else {
+            resultDiv.innerHTML = `
+                <div class="alert alert-error">❌ ${esc(data.detail || 'Failed to upgrade user')}</div>
+            `;
+        }
+    } catch (error) {
+        resultDiv.innerHTML = `
+            <div class="alert alert-error">❌ Error: ${esc(error.message)}</div>
+        `;
+    } finally {
+        if (upgradeButton) {
+            hideButtonSpinner(upgradeButton);
+        }
+    }
+}
+    

@@ -614,6 +614,7 @@ async def test_email_simple(request: Request):
         "Xtopus - Direct Test",
         "This is a direct test from Xtopus.",
         {"to_name": current_user.get("first_name", "User"), "name": "Xtopus Test"},
+        wait=True,
     )
     return JSONResponse({"success": sent, "sent_to": current_user.get("email")})
 

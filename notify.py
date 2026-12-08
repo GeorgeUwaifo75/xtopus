@@ -6,6 +6,7 @@ agreements.py copy sent the wrong fields (so agreement emails never arrived).
 """
 import os
 import logging
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from typing import Optional
 
@@ -27,8 +28,28 @@ if not all([EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, EMAILJS_PUBLIC_KEY]):
     logger.warning("EmailJS is not configured; emails will not be sent")
 
 
+# Emails are sent from a small background pool so a slow EmailJS response
+# (up to 30 s) no longer holds up the page that triggered it.
+_email_pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="email")
+
+
 def send_emailjs_notification(to_email: str, subject: str, body: str,
-                              template_params: Optional[dict] = None) -> bool:
+                              template_params: Optional[dict] = None, wait: bool = False) -> bool:
+    """Queue an email (returns True if queued). With wait=True, send it now
+    and return whether EmailJS accepted it. Never raises."""
+    if not all([EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, EMAILJS_PUBLIC_KEY]) or not to_email:
+        return False
+    if wait:
+        return _send_email_now(to_email, subject, body, template_params)
+    try:
+        _email_pool.submit(_send_email_now, to_email, subject, body, dict(template_params or {}))
+        return True
+    except RuntimeError:          # pool shut down (process exiting)
+        return _send_email_now(to_email, subject, body, template_params)
+
+
+def _send_email_now(to_email: str, subject: str, body: str,
+                    template_params: Optional[dict] = None) -> bool:
     """Send an email through the EmailJS template (fields: seller_email,
     to_name, name, email, message, subject, product_name). Never raises."""
     try:
