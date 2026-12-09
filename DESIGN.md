@@ -18,7 +18,7 @@ Copy the files over the repo (same layout). No new environment variables. Hard-r
 
 # Reset application (Super Administrator)
 Sidebar > System > **Reset application**. It clears buildings, properties, tenants, tenant requests, agreements, payments, transactions, complaints, chats, notifications, expenses and eviction/warning notices, and deletes every user except the Super Administrators. A checkbox can keep the staff accounts as well.
-- To confirm, you re-enter your password and type RESET. A JSON backup of all data downloads first (on by default).
+- To confirm, you re-enter your password and type RESET. A JSON backup of all data downloads first (on by default), named `xtopus_backup_<date>_<time>_before_reset.json`. It has the same format as More > Backup DB Files (`backup_info` + `data`), so More > Restore DB Files can load it directly. Both backups are built by `build_backup()` in `routers/system.py`.
 - The reset is saved to JSONBin immediately, not in the background. If JSONBin refuses it, nothing is changed.
 - Kept: Super Admin accounts and passwords, and top-level settings such as the default agreement template.
 - Optional **Also delete the photos from Firebase Storage**: deletes the building and property photos and the profile photos of removed users, only in this app's bucket, only after the reset is saved, in the background, with a notification of the result when done. Other files in the bucket are never touched.

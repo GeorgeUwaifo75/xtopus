@@ -148,6 +148,29 @@ def _delete_photos(bucket, names, user_id):
     return counts
 
 
+BACKUP_FORMAT_VERSION = "1.0.0"
+
+
+def build_backup(data: dict, created_by: str, reason: str = "manual") -> dict:
+    """The backup file format read by the Restore DB File option
+    (POST /api/admin/restore_database): {"backup_info": {...}, "data": {...}}.
+    The More > Backup DB Files option and the reset's backup both use this,
+    so every backup can be restored the same way."""
+    return {
+        "backup_info": {
+            "created_at": datetime.now().isoformat(),
+            "created_by": created_by,
+            "version": BACKUP_FORMAT_VERSION,
+            "reason": reason,
+            "total_users": len(data.get("users", [])),
+            "total_buildings": len(data.get("buildings", [])),
+            "total_properties": len(data.get("properties", [])),
+            "total_payments": len(data.get("payments", [])),
+        },
+        "data": data,
+    }
+
+
 def reset_enabled() -> bool:
     return os.getenv("ALLOW_APP_RESET", "true").strip().lower() not in ("false", "0", "no", "off")
 
@@ -199,13 +222,12 @@ async def download_backup(request: Request):
     personal details, so keep it somewhere private."""
     user = _require_super_admin(request)
     data = db.get_data()
-    stamp = datetime.now().strftime("%Y%m%d-%H%M")
-    logger.warning(f"Data backup downloaded by {user.get('user_id')}")
+    stamp = datetime.now().strftime("%Y-%m-%d_%H%M")
+    logger.warning(f"Data backup downloaded by {user.get('user_id')} before a reset")
     return Response(
-        content=json.dumps({"exported_at": datetime.now().isoformat(),
-                            "exported_by": user.get("user_id"), "data": data}, indent=1),
+        content=json.dumps(build_backup(data, user.get("user_id"), reason="before_reset"), indent=2),
         media_type="application/json",
-        headers={"Content-Disposition": f'attachment; filename="xtopus-backup-{stamp}.json"',
+        headers={"Content-Disposition": f'attachment; filename="xtopus_backup_{stamp}_before_reset.json"',
                  "Cache-Control": "no-store"},
     )
 

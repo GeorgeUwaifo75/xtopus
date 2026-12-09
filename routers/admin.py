@@ -3706,19 +3706,9 @@ async def backup_database(request: Request):
         # Get all data
         data = db.get_data()
         
-        # Add backup metadata
-        backup_data = {
-            "backup_info": {
-                "created_at": datetime.now().isoformat(),
-                "created_by": current_user.get("user_id"),
-                "version": "1.0.0",
-                "total_users": len(data.get("users", [])),
-                "total_buildings": len(data.get("buildings", [])),
-                "total_properties": len(data.get("properties", [])),
-                "total_payments": len(data.get("payments", []))
-            },
-            "data": data
-        }
+        # Same file format as the backup taken before a reset (routers/system.py)
+        from routers.system import build_backup
+        backup_data = build_backup(data, current_user.get("user_id"), reason="manual")
         
         return JSONResponse({
             "success": True,
