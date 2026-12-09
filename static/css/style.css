@@ -215,6 +215,15 @@ strong { font-weight: 600; }
 section[id], .card[id] { scroll-margin-top: 90px; }
 .spinner-mini { display: inline-block; width: 18px; height: 18px; border: 3px solid var(--accent-tint); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
 
+/* Danger zone (system reset) */
+.sidebar-link-danger { color: var(--danger); }
+.sidebar-link-danger:hover { background: var(--danger-tint); color: var(--danger); }
+.danger-zone { border-color: var(--danger); }
+.reset-summary { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 0.5rem; }
+.reset-summary .item { background: var(--surface-2); border-radius: 10px; padding: 0.6rem 0.8rem; }
+.reset-summary .item strong { display: block; font-family: var(--font-display); font-size: 20px; }
+.reset-summary .item span { color: var(--muted); font-size: 13px; }
+
 /* ---------- Key numbers ---------- */
 .dashboard-stats, .kpi-grid {
     display: grid;

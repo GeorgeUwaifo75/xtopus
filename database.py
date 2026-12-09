@@ -66,6 +66,9 @@ class Database:
         self.cache_ttl = float(os.getenv('DB_CACHE_TTL_SECONDS', '60'))
         self.write_mode = os.getenv('DB_WRITE_MODE', 'background').lower()
         self._lock = threading.RLock()
+        # Serialises uploads to JSONBin so a background save that started
+        # earlier can never land after (and undo) a newer full replacement.
+        self._io_lock = threading.Lock()
         self._snapshot: Optional[str] = None     # JSON text of the cached document
         self._loaded_at = 0.0
         self._version = 0                        # bumped on every local write
@@ -231,20 +234,21 @@ class Database:
         """Send the latest snapshot if it has unsaved changes; quick
         successive writes go out as one. Returns 'done', 'more' (newer changes
         arrived meanwhile) or 'failed'."""
-        with self._lock:
-            if not self._has_unsaved():
-                return 'done'
-            text, version = self._snapshot, self._version
-        try:
-            ok = self._put(json.loads(text))
-        except DatabaseError as e:
-            logger.error(f"Background save failed: {e}")
-            ok = False
-        if not ok:
-            return 'failed'
-        with self._lock:
-            self._saved_version = max(self._saved_version, version)
-            return 'more' if self._has_unsaved() else 'done'
+        with self._io_lock:
+            with self._lock:
+                if not self._has_unsaved():
+                    return 'done'
+                text, version = self._snapshot, self._version
+            try:
+                ok = self._put(json.loads(text))
+            except DatabaseError as e:
+                logger.error(f"Background save failed: {e}")
+                ok = False
+            if not ok:
+                return 'failed'
+            with self._lock:
+                self._saved_version = max(self._saved_version, version)
+                return 'more' if self._has_unsaved() else 'done'
 
     def _flush_loop(self):
         delay = 2
@@ -272,6 +276,23 @@ class Database:
                 time.sleep(1)
         logger.error("Unsaved changes remain after flush timeout")
         return False
+
+    def replace_all(self, data: Dict[str, Any]) -> bool:
+        """Replace the whole document and wait until JSONBin has confirmed it
+        (used by the Super Admin reset). Any changes still waiting to be saved
+        are discarded, since the new document replaces them. Returns False,
+        leaving the current data in place, if JSONBin did not accept it."""
+        self._validate(data)
+        text = json.dumps(data)
+        with self._io_lock:
+            if not self._put(json.loads(text)):
+                return False
+            with self._lock:
+                self._snapshot = text
+                self._loaded_at = time.monotonic()
+                self._version += 1
+                self._saved_version = self._version
+        return True
 
     def status(self) -> Dict[str, Any]:
         with self._lock:

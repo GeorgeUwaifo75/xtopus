@@ -21,7 +21,7 @@ TEMPLATES_DIR = BASE_DIR / "templates"
 # Import routers (the empty placeholder routers users/agents/tenants/buildings
 # were unauthenticated stubs and are no longer mounted)
 from routers import (
-    auth, agreements, chat, complaints, payments, properties, admin
+    auth, agreements, chat, complaints, payments, properties, admin, system
 )
 from routers.complaints import start_escalation_checker
 
@@ -149,6 +149,7 @@ async def _cache_headers(request: Request, call_next):
 # Include routers
 app.include_router(auth.router, prefix="/api/auth", tags=["Authentication"])
 app.include_router(admin.router, prefix="/api/admin", tags=["Admin"])
+app.include_router(system.router, prefix="/api/admin/system", tags=["System"])
 app.include_router(agreements.router, prefix="/api/agreements", tags=["Agreements"])
 app.include_router(chat.router, prefix="/api/chat", tags=["Chat"])
 app.include_router(complaints.router, prefix="/api/complaints", tags=["Complaints"])

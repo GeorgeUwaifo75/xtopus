@@ -952,63 +952,10 @@ function exportReport(reportType) {
 // RESET DATABASE (Super Admin only)
 // ============================================
 
-async function resetDatabase() {
-    // First confirmation
-    if (!confirm('⚠️ WARNING: This will DELETE ALL application data including:\n\n' +
-                 '• All users (except Super Admin)\n' +
-                 '• All buildings\n' +
-                 '• All properties\n' +
-                 '• All photos (from Firebase storage)\n' +
-                 '• All payments, complaints, agreements\n' +
-                 '• All chat messages and notifications\n\n' +
-                 'ONLY the Super Administrator account will remain.\n\n' +
-                 'Are you sure you want to continue?')) {
-        return;
-    }
-    
-    // Second confirmation with password
-    const password = prompt('Enter your Super Admin password to confirm database reset:');
-    if (password === null) return;
-    if (!password || password.trim() === '') {
-        showToast('❌ Password is required to reset the database.', 'error');
-        return;
-    }
-    
-    showSpinner('Resetting Database...', 'This will delete all application data. Please wait...');
-    
-    try {
-        const response = await fetch('/api/admin/reset_database', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ password: password.trim() })
-        });
-        
-        const data = await response.json();
-        hideSpinner();
-        
-        if (data.success) {
-            showToast('✅ Database has been reset successfully! Only Super Admin account remains.', 'success');
-            // Redirect to home page after reset
-            setTimeout(function() {
-                window.location.href = '/';
-            }, 3000);
-        } else {
-            showToast('❌ Failed to reset database: ' + (data.detail || 'Unknown error'), 'error');
-        }
-    } catch (error) {
-        hideSpinner();
-        showToast('❌ Error resetting database: ' + error.message, 'error');
-    }
-    
-    // Close dropdown
-    document.querySelectorAll('.dropdown-menu.show').forEach(function(menu) {
-        menu.classList.remove('show');
-        const parent = menu.closest('.dropdown');
-        if (parent) {
-            const chevron = parent.querySelector('.chevron');
-            if (chevron) chevron.classList.remove('open');
-        }
-    });
+function resetDatabase() {
+    // The reset now lives on the dashboard (System > Reset application),
+    // where it shows what will be removed and downloads a backup first.
+    window.location.href = '/dashboard#systemReset';
 }
 
 

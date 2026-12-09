@@ -3374,3 +3374,97 @@ async function editProperty(propertyId) {
         showToast('❌ Error: ' + error.message, 'error');
     }
 }
+
+
+// ============================================
+// SYSTEM RESET (Super Administrator only)
+// ============================================
+async function loadResetSummary() {
+    const box = document.getElementById('resetSummary');
+    if (!box) return;
+    try {
+        const res = await fetch('/api/admin/system/summary', { credentials: 'same-origin' });
+        const info = await res.json();
+        if (!res.ok) throw new Error(info.detail || 'Could not load the summary');
+        const keepStaff = document.getElementById('resetKeepStaff').checked;
+        const items = info.counts.map(c => {
+            let n = c.count;
+            if (c.key === 'users' && keepStaff) n = c.count - (c.staff || 0);
+            return `<div class="item"><strong>${esc(n)}</strong><span>${esc(c.label)}</span></div>`;
+        }).join('');
+        const kept = info.super_admins_kept.map(esc).join(', ');
+        box.outerHTML = `<div id="resetSummary"><div class="reset-summary">${items}</div>
+            <p class="muted" style="margin-top:0.75rem;">Kept: Super Administrator account${info.super_admins_kept.length === 1 ? '' : 's'} ${kept}${keepStaff ? ', plus staff accounts' : ''}. Settings such as the default agreement template are kept.</p></div>`;
+        const photoBox = document.getElementById('resetPhotos');
+        const photoCount = document.getElementById('resetPhotoCount');
+        if (!info.firebase_configured) {
+            photoBox.checked = false;
+            photoBox.disabled = true;
+            photoCount.textContent = '(Firebase is not set up on this server)';
+        } else {
+            photoBox.disabled = false;
+            photoCount.textContent = `(${info.photos} photo${info.photos === 1 ? '' : 's'})`;
+        }
+        if (!info.enabled) {
+            document.getElementById('resetSubmit').disabled = true;
+            document.getElementById('resetConfirm').disabled = true;
+            document.getElementById('resetResult').innerHTML =
+                '<div class="alert alert-warning">Reset is switched off on this server (ALLOW_APP_RESET=false).</div>';
+        }
+    } catch (e) {
+        box.innerHTML = `<div class="alert alert-danger">${esc(e.message)}</div>`;
+    }
+}
+
+async function downloadBackup() {
+    const res = await fetch('/api/admin/system/backup', { credentials: 'same-origin' });
+    if (!res.ok) throw new Error('The backup could not be downloaded, so nothing was reset.');
+    const blob = await res.blob();
+    const match = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') || '');
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = match ? match[1] : 'xtopus-backup.json';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+}
+
+async function runAppReset() {
+    const out = document.getElementById('resetResult');
+    const button = document.getElementById('resetSubmit');
+    const confirmWord = document.getElementById('resetConfirm').value.trim();
+    if (confirmWord !== 'RESET') return;
+    if (!window.confirm('Last check: permanently delete all buildings, properties, tenants, agreements, payments, complaints and user accounts?')) return;
+
+    button.disabled = true;
+    out.innerHTML = '<p class="muted"><span class="spinner-mini"></span> Working…</p>';
+    try {
+        if (document.getElementById('resetBackup').checked) await downloadBackup();
+        const res = await fetch('/api/admin/system/reset', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                password: document.getElementById('resetPassword').value,
+                confirm: confirmWord,
+                keep_staff: document.getElementById('resetKeepStaff').checked,
+                delete_photos: document.getElementById('resetPhotos').checked,
+            }),
+        });
+        const result = await res.json();
+        if (!res.ok) throw new Error(result.detail || 'Reset failed');
+        document.getElementById('resetPassword').value = '';
+        document.getElementById('resetConfirm').value = '';
+        const removed = Object.values(result.removed).reduce((a, b) => a + b, 0);
+        const photos = result.photos_queued
+            ? ` ${esc(result.photos_queued)} photo${result.photos_queued === 1 ? ' is' : 's are'} being deleted from Firebase; you'll get a notification when that finishes.`
+            : '';
+        out.innerHTML = `<div class="alert alert-success">Done. ${esc(removed)} records removed. Kept accounts: ${result.kept_users.map(esc).join(', ')}.${photos} Reloading…</div>`;
+        showToast('Application reset complete');
+        setTimeout(() => { window.location.hash = ''; window.location.reload(); }, photos ? 4500 : 2500);
+    } catch (e) {
+        out.innerHTML = `<div class="alert alert-danger">${esc(e.message)}</div>`;
+        button.disabled = false;
+    }
+}

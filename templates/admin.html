@@ -41,6 +41,10 @@
     <div class="sidebar-label">Reports</div>
     <button type="button" class="sidebar-link" onclick="showReport('rents_due')"><i class="fas fa-calendar-day" aria-hidden="true"></i>Rent due</button>
     <button type="button" class="sidebar-link" onclick="showReport('pl')"><i class="fas fa-chart-line" aria-hidden="true"></i>Profit &amp; loss</button>
+    {% if user.user_category == "Super Administrator" %}
+    <div class="sidebar-label">System</div>
+    <button type="button" class="sidebar-link sidebar-link-danger" onclick="openModule('systemResetModule', this); loadResetSummary();"><i class="fas fa-rotate-left" aria-hidden="true"></i>Reset application</button>
+    {% endif %}
 </aside>
 
 <div class="app-main">
@@ -115,6 +119,14 @@ function attentionItem(icon, tone, title, meta, actionLabel, action) {
         <button type="button" class="btn btn-secondary btn-sm" onclick="${action}">${esc(actionLabel)}</button>
     </li>`;
 }
+// Opened from the "Reset DB" item in the More menu
+document.addEventListener('DOMContentLoaded', function () {
+    if (location.hash === '#systemReset') {
+        const link = document.querySelector('.sidebar-link-danger');
+        if (link) link.click();
+    }
+});
+
 async function loadDashboardStats() {
     let stats = {}, complaints = {};
     try {
@@ -613,6 +625,50 @@ document.addEventListener('DOMContentLoaded', loadDashboardStats);
         <div style="color:var(--accent);">⏳ Loading properties...</div>
     </div>
 </div>
+
+<!-- ======================================== -->
+<!-- SYSTEM: Reset application (Super Administrator only) -->
+<!-- ======================================== -->
+{% if user.user_category == "Super Administrator" %}
+<div id="systemResetModule" class="card section-card module-panel danger-zone" style="display:none;">
+    <div class="card-header">
+        <h2>Reset application</h2>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="toggleModule('systemResetModule')" aria-label="Close">Close</button>
+    </div>
+    <div class="alert alert-danger">
+        <strong>This permanently deletes data.</strong>
+        It removes every building, property, tenant, tenant request, agreement, payment, complaint, chat, notification and expense, and every user account except the Super Administrators. Use it only to start testing from a clean base.
+    </div>
+
+    <h3 style="margin-top:1.25rem;">What will be removed</h3>
+    <div id="resetSummary" class="reset-summary"><p class="muted">Loading…</p></div>
+
+    <form id="resetForm" class="stack" style="margin-top:1.25rem;" onsubmit="event.preventDefault(); runAppReset();" autocomplete="off">
+        <label class="row" style="gap:0.6rem; align-items:flex-start;">
+            <input type="checkbox" id="resetKeepStaff" style="width:auto; margin-top:0.3rem;" onchange="loadResetSummary()">
+            <span>Keep staff accounts (Administrators, Sub-Administrators and Agents). Their links to properties and tenants are still cleared.</span>
+        </label>
+        <label class="row" style="gap:0.6rem; align-items:flex-start;">
+            <input type="checkbox" id="resetPhotos" style="width:auto; margin-top:0.3rem;">
+            <span>Also delete the photos from Firebase Storage <span id="resetPhotoCount" class="muted"></span>. This cannot be undone; the backup keeps only the photo links, not the images.</span>
+        </label>
+        <label class="row" style="gap:0.6rem; align-items:flex-start;">
+            <input type="checkbox" id="resetBackup" checked style="width:auto; margin-top:0.3rem;">
+            <span>Download a backup of all data first (recommended)</span>
+        </label>
+        <div>
+            <label for="resetPassword">Your password</label>
+            <input type="password" id="resetPassword" class="form-control" required autocomplete="current-password">
+        </div>
+        <div>
+            <label for="resetConfirm">Type <strong>RESET</strong> to confirm</label>
+            <input type="text" id="resetConfirm" class="form-control" required autocomplete="off" spellcheck="false" oninput="document.getElementById('resetSubmit').disabled = this.value.trim() !== 'RESET'">
+        </div>
+        <div><button type="submit" id="resetSubmit" class="btn btn-danger" disabled>Reset application</button></div>
+        <div id="resetResult" role="status"></div>
+    </form>
+</div>
+{% endif %}
 
 <!-- ======================================== -->
 <!-- MODULE 8: Manage All Users -->

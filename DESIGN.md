@@ -15,3 +15,14 @@ Copy the files over the repo (same layout). No new environment variables. Hard-r
 ## Not done yet
 - login.html, signup.html and complaints.html were never shared, so they still use the old look. The tokens will apply, but not the layout.
 - Emoji still appear inside some JavaScript toasts and notification messages.
+
+# Reset application (Super Administrator)
+Sidebar > System > **Reset application**. It clears buildings, properties, tenants, tenant requests, agreements, payments, transactions, complaints, chats, notifications, expenses and eviction/warning notices, and deletes every user except the Super Administrators. A checkbox can keep the staff accounts as well.
+- To confirm, you re-enter your password and type RESET. A JSON backup of all data downloads first (on by default).
+- The reset is saved to JSONBin immediately, not in the background. If JSONBin refuses it, nothing is changed.
+- Kept: Super Admin accounts and passwords, and top-level settings such as the default agreement template.
+- Optional **Also delete the photos from Firebase Storage**: deletes the building and property photos and the profile photos of removed users, only in this app's bucket, only after the reset is saved, in the background, with a notification of the result when done. Other files in the bucket are never touched.
+- The old "Reset DB" item in the More menu now opens this panel; the old `POST /api/admin/reset_database` endpoint was removed.
+- Removed users are signed out at once.
+- Set `ALLOW_APP_RESET=false` on Render to switch it off once real customers are on the system.
+- Files: `routers/system.py` (new), `routers/admin.py`, `app/main.py`, `database.py` (`replace_all`), `templates/admin.html`, `static/js/page-admin2.js`, `static/js/page-base.js`, `static/css/style.css`.
