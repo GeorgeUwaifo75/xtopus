@@ -44,8 +44,10 @@
             <button type="button" class="btn btn-primary pay-rent-btn" onclick="payRentWithPaystack()"><i class="fas fa-credit-card" aria-hidden="true"></i>Pay rent</button>
             <button type="button" class="btn btn-secondary" onclick="confirmPaymentMade()">I paid by transfer</button>
         </div>
+        {% elif t_status == "pending_payment" and user.agreement_id %}
+        <p class="muted">Sign your tenancy agreement below, then pay here.</p>
         {% elif t_status == "pending_payment" %}
-        <p class="muted">Sign your tenancy agreement first, then pay here.</p>
+        <p class="muted">Your landlord is preparing your tenancy agreement. You'll be notified to sign it, then you can pay here.</p>
         {% elif t_status == "pending_agreement" %}
         <p class="muted">Paid. Sign your agreement below to activate your tenancy.</p>
         {% elif t_status == "active" %}
@@ -55,6 +57,21 @@
         {% endif %}
     </div>
 </section>
+
+{% if t_status in ["pending_payment", "pending_agreement"] %}
+{% set signed = user.agreement_status == "signed" %}
+{% set paid = t_status == "pending_agreement" %}
+<section class="card section-card" aria-labelledby="activateTitle">
+    <h2 id="activateTitle">To activate your tenancy</h2>
+    <ol class="steps">
+        <li class="done"><i class="fas fa-circle-check" aria-hidden="true"></i><div><strong>Approved by your landlord</strong></div></li>
+        <li class="{{ 'done' if signed else ('now' if user.agreement_id else '') }}"><i class="fas {{ 'fa-circle-check' if signed else 'fa-file-signature' }}" aria-hidden="true"></i><div><strong>Sign your tenancy agreement</strong><br>
+            <small class="muted">{% if signed %}Signed{% elif user.agreement_id %}Ready to sign: <a href="#agreementCard">open it</a>{% else %}Your landlord is preparing it; you'll be notified{% endif %}</small></div></li>
+        <li class="{{ 'done' if paid else ('now' if signed else '') }}"><i class="fas {{ 'fa-circle-check' if paid else 'fa-credit-card' }}" aria-hidden="true"></i><div><strong>Pay your rent of {{ user.rent_amount | naira }}</strong><br>
+            <small class="muted">{% if paid %}Paid{% elif signed %}Use Pay rent above{% else %}Available once the agreement is signed{% endif %}</small></div></li>
+    </ol>
+</section>
+{% endif %}
 
 <section class="card section-card" aria-labelledby="quickTitle">
     <h2 id="quickTitle" class="visually-hidden">Quick actions</h2>
@@ -311,6 +328,8 @@
             {% set with_user = (rd.thread_user or rd.sender) if (rd.thread_user or rd.sender) != user.user_id else "" %}
             <li data-chat-key="{{ rd.property_id }}|{{ rd.thread_user or rd.sender }}"><button type="button" class="timeline-link" onclick="openConversation('{{ rd.property_id | e }}', '{{ with_user | e }}')">
                 <p style="white-space:pre-line;">{{ notification.message }}</p><span class="when">{{ notification.created_at | nicedate(true) }} · Tap to reply</span></button></li>
+            {% elif notification.type == "property_request" %}
+            <li><a class="timeline-link" href="/dashboard#propertyRequests"><p style="white-space:pre-line;">{{ notification.message }}</p><span class="when">{{ notification.created_at | nicedate(true) }} · Tap to review</span></a></li>
             {% else %}
             <li><div><p style="white-space:pre-line;">{{ notification.message }}</p><span class="when">{{ notification.created_at | nicedate(true) }}</span></div></li>
             {% endif %}
@@ -356,6 +375,15 @@
 </div>
 
 
+{% if user.user_category in ["Sub-Administrator", "Agent"] %}
+<!-- "Request property" requests from users -->
+<section class="card section-card" id="propertyRequests">
+    <h2>Property requests</h2>
+    <p>People who tapped “Request property” on one of your listings. Assign them as a tenant, reply in chat, or decline.</p>
+    <div id="propertyRequestsContainer"><p class="muted">Loading…</p></div>
+</section>
+
+{% endif %}
   <!-- Agent/Sub-Admin: Request Tenant Assignment -->
 {% if can_assign_tenant %}
 <div style="background:white; padding:2rem; border-radius:8px; box-shadow:0 2px 8px rgba(0,0,0,0.1); margin-top:2rem;">
@@ -435,6 +463,7 @@
 
 <script src="/static/js/page-dashboard.js?v={{ asset_v }}"></script>
 <script src="/static/js/role-requests.js?v={{ asset_v }}"></script>
+<script src="/static/js/property-requests.js?v={{ asset_v }}"></script>
 <style>
 .property-card {
     background: var(--white);

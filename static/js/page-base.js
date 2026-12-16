@@ -705,6 +705,19 @@ function exportReport(reportType) {
             });
         }
         
+        // "Request property" requests for this user's properties
+        if (counts.property_requests > 0) {
+            hasNotifications = true;
+            items.push({
+                icon: '🏠',
+                title: `${counts.property_requests} Property Request${counts.property_requests > 1 ? 's' : ''}`,
+                description: 'People asking to rent your property',
+                badge: counts.property_requests,
+                class: 'pending-tenant',
+                action: '/dashboard#propertyRequests'
+            });
+        }
+
         // Role upgrade requests this user can decide
         if (counts.role_requests > 0) {
             hasNotifications = true;

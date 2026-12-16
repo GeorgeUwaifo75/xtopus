@@ -1336,11 +1336,13 @@ async function approveTenantRequestWithDates(requestId) {
         if (data.success) {
             resultDiv.innerHTML = `
                 <div class="alert alert-success">✅ ${esc(data.message)}</div>
-                <p style="margin-top:0.5rem;">The tenant has been notified. They need to make payment to complete activation.</p>
+                <p style="margin-top:0.5rem;">The tenant has been notified. Next, set up their tenancy agreement; they then sign it and pay to activate the tenancy.</p>
             `;
             loadPendingTenantRequests();
             loadAllUsers();
             showToast('✅ Tenant request approved!', 'success');
+            if (data.tenancy) showTenancyNextStep(data.tenancy);
+            if (typeof loadTenanciesNeedingAgreement === 'function') loadTenanciesNeedingAgreement();
         } else {
             resultDiv.innerHTML = `
                 <div class="alert alert-error">❌ ${esc(data.detail || 'Failed to approve request')}</div>
@@ -1591,7 +1593,7 @@ document.getElementById('createPropertyForm')?.addEventListener('submit', functi
 // rent. A tenant is optional; without one the agreement waits in
 // Agreements > All agreements until a tenant is attached.
 // ============================================
-const _agr = { queue: [], index: 0, created: 0, template: null };
+const _agr = { queue: [], index: 0, created: 0, template: null, preset: null };
 
 function _agrCurrent() { return _agr.queue[_agr.index]; }
 function _agrRemaining() { return _agr.queue.length - _agr.index - 1; }
@@ -1612,8 +1614,9 @@ function _agrStepLabel() {
 
 function _naira(n) { return '₦' + Number(n || 0).toLocaleString('en-NG'); }
 
-function startAgreementWizard(queue) {
-    _agr.queue = queue; _agr.index = 0; _agr.created = 0; _agr.template = null;
+function startAgreementWizard(queue, preset) {
+    // preset (optional): { tenantId, start, end } for an approved tenant
+    _agr.queue = queue; _agr.index = 0; _agr.created = 0; _agr.template = null; _agr.preset = preset || null;
     showAgreementPrompt();
 }
 
@@ -1705,6 +1708,10 @@ async function showAgreementForm(template) {
         const data = await fetch('/api/admin/get_users').then(r => r.json());
         tenants = (data.users || []).filter(u => u.user_category === 'Tenant' && u.assigned_property_id === p.id);
     } catch (e) { /* no tenants listed; the agreement can still be saved */ }
+    // A tenant just approved for this property (the server checks the assignment)
+    if (_agr.preset && _agr.preset.tenantId && !tenants.some(u => u.user_id === _agr.preset.tenantId)) {
+        tenants.unshift({ user_id: _agr.preset.tenantId, first_name: _agr.preset.tenantName || '', last_name: '' });
+    }
     const remaining = _agrRemaining();
     _agrModal(`
         <p class="muted" style="margin:0;">${esc(_agrStepLabel())}${t.name ? ' · template: ' + esc(t.name) : ''}</p>
@@ -1715,13 +1722,13 @@ async function showAgreementForm(template) {
             <div><label for="wizTenant">Tenant</label>
                 <select id="wizTenant" class="form-control" onchange="document.getElementById('wizDatesNote').hidden = !this.value">
                     <option value="">No tenant yet (attach one later)</option>
-                    ${tenants.map(u => `<option value="${esc(u.user_id)}">${esc(((u.first_name || '') + ' ' + (u.last_name || '')).trim() || u.user_id)} (${esc(u.user_id)})</option>`).join('')}
+                    ${tenants.map(u => `<option value="${esc(u.user_id)}"${_agr.preset && _agr.preset.tenantId === u.user_id ? ' selected' : ''}>${esc(((u.first_name || '') + ' ' + (u.last_name || '')).trim() || u.user_id)} (${esc(u.user_id)})</option>`).join('')}
                 </select></div>
             <div class="row" style="gap:0.75rem;">
-                <div style="flex:1; min-width:140px;"><label for="wizStart">Start date</label><input type="date" id="wizStart" class="form-control" value="${esc(_isoDay(t.start_date))}"></div>
-                <div style="flex:1; min-width:140px;"><label for="wizEnd">End date</label><input type="date" id="wizEnd" class="form-control" value="${esc(_isoDay(t.end_date))}"></div>
+                <div style="flex:1; min-width:140px;"><label for="wizStart">Start date</label><input type="date" id="wizStart" class="form-control" value="${esc(_isoDay((_agr.preset && _agr.preset.start) || t.start_date))}"></div>
+                <div style="flex:1; min-width:140px;"><label for="wizEnd">End date</label><input type="date" id="wizEnd" class="form-control" value="${esc(_isoDay((_agr.preset && _agr.preset.end) || t.end_date))}"></div>
             </div>
-            <small class="muted" id="wizDatesNote" hidden>Dates are required when a tenant is selected.</small>
+            <small class="muted" id="wizDatesNote" ${_agr.preset && _agr.preset.tenantId ? '' : 'hidden'}>Dates are required when a tenant is selected.</small>
             <div><label for="wizRent">Rent (from the property)</label>
                 <input type="number" id="wizRent" class="form-control" min="1" value="${esc(p.price || t.rent_amount || '')}" required></div>
             <div><label for="wizTerms">Terms and conditions</label>
@@ -3269,3 +3276,90 @@ function attachTenantChosen(select) {
     if (o.dataset.start && !document.getElementById('attachStart').value) document.getElementById('attachStart').value = o.dataset.start;
     if (o.dataset.end && !document.getElementById('attachEnd').value) document.getElementById('attachEnd').value = o.dataset.end;
 }
+
+
+// ============================================
+// AFTER APPROVING A TENANT: set up the tenancy agreement
+// "attach" - the property has agreements waiting for a tenant
+// "create" - no agreement yet: open the agreement form, prefilled
+// ============================================
+function showTenancyNextStep(t) {
+    const step = (t.next || {}).step;
+    if (!step || step === 'linked') return;
+    const who = esc(t.user_name), where = esc(t.property_name);
+    const dates = t.rental_start_date ? `${esc(_isoDay(t.rental_start_date))} – ${esc(_isoDay(t.rental_end_date))}` : 'dates not set';
+    let body;
+    if (step === 'attach') {
+        body = `<p>“${where}” already has ${t.next.agreements.length === 1 ? 'an agreement' : 'agreements'} waiting for a tenant. Attach ${who} and it is sent to them to sign.</p>
+            <div class="stack" style="margin:1rem 0;">
+                ${t.next.agreements.map(a => `
+                <button type="button" class="quick-action" style="justify-content:space-between; text-align:left;" onclick="attachApprovedTenant(this, '${escJs(a._id)}', '${escJs(t.user_id)}', '${escJs(_isoDay(t.rental_start_date))}', '${escJs(_isoDay(t.rental_end_date))}')">
+                    <span><strong>Attach to “${esc(a.name || 'Agreement')}”</strong><br><small class="muted">${esc(_naira(a.rent_amount))} · tenancy ${dates}</small></span>
+                    <i class="fas fa-arrow-right" aria-hidden="true"></i>
+                </button>`).join('')}
+            </div>
+            <button type="button" class="btn btn-secondary btn-block" onclick="createAgreementForTenant(${esc(JSON.stringify(JSON.stringify(t)))})">Create a new agreement instead</button>`;
+    } else {
+        body = `<p>${who} has no tenancy agreement for “${where}” yet. Create one now; it takes the property's name and rent (${esc(_naira(t.rent_amount))}) and the tenancy dates (${dates}).</p>
+            <button type="button" class="btn btn-primary btn-block" style="margin-top:1rem;" onclick="createAgreementForTenant(${esc(JSON.stringify(JSON.stringify(t)))})">Create the agreement</button>`;
+    }
+    _agrModal(`
+        <p class="muted" style="margin:0;">Next step</p>
+        <h3 id="agrWizTitle" style="margin:0.25rem 0 0.5rem;">Tenancy agreement for ${who}</h3>
+        ${body}
+        <p class="muted" style="margin-top:1rem;">The tenancy becomes active once ${who} signs the agreement and pays the rent.</p>
+        <div id="nextStepResult"></div>
+        <button type="button" class="btn btn-ghost btn-block" onclick="document.getElementById('agreementWizard').remove()">Later (it stays under “Tenancies waiting for an agreement”)</button>`);
+}
+
+function createAgreementForTenant(json) {
+    const t = JSON.parse(json);
+    startAgreementWizard([{ id: t.property_id, name: t.property_name, price: Number(t.rent_amount) || 0 }],
+                         { tenantId: t.user_id, tenantName: t.user_name, start: _isoDay(t.rental_start_date), end: _isoDay(t.rental_end_date) });
+    createNewAgreement();   // straight to the form
+}
+
+async function attachApprovedTenant(button, agreementId, userId, start, end) {
+    showButtonSpinner(button);
+    try {
+        const res = await fetch('/api/agreements/attach_tenant', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ agreement_id: agreementId, tenant_id: userId, start_date: start, end_date: end })
+        });
+        const data = await res.json();
+        if (!data.success) throw new Error(data.detail || 'Could not attach the tenant');
+        document.getElementById('agreementWizard')?.remove();
+        showToast(data.message, 'success');
+        loadTenanciesNeedingAgreement();
+        if (typeof loadDashboardStats === 'function') loadDashboardStats();
+    } catch (e) {
+        const out = document.getElementById('nextStepResult');
+        if (out) out.innerHTML = `<div class="alert alert-danger">${esc(e.message)}</div>`;
+        hideButtonSpinner(button);
+    }
+}
+
+async function loadTenanciesNeedingAgreement() {
+    const box = document.getElementById('needsAgreementContainer');
+    if (!box) return 0;
+    try {
+        const data = await fetch('/api/agreements/tenancies_needing_agreement').then(r => r.json());
+        const list = (data.success && data.tenancies) || [];
+        const section = document.getElementById('needsAgreement');
+        if (section) section.hidden = !list.length;
+        box.innerHTML = '<ul class="attention-list">' + list.map(t => `
+            <li class="attention-item">
+                <span class="attention-icon warning"><i class="fas fa-file-signature" aria-hidden="true"></i></span>
+                <div class="attention-body">
+                    <p class="attention-title">${esc(t.user_name)} · ${esc(t.property_name)}</p>
+                    <p class="attention-meta">${t.next.step === 'attach' ? 'An agreement is waiting for a tenant: attach them' : 'No agreement yet: create one'} · ${t.tenant_status === 'pending_agreement' ? 'rent already paid' : 'rent not paid yet'}</p>
+                </div>
+                <button type="button" class="btn btn-primary btn-sm" onclick="showTenancyNextStep(JSON.parse(${esc(JSON.stringify(JSON.stringify(t)))}))">${t.next.step === 'attach' ? 'Attach' : 'Create agreement'}</button>
+            </li>`).join('') + '</ul>';
+        return list.length;
+    } catch (e) {
+        box.innerHTML = `<div class="alert alert-danger">${esc(e.message)}</div>`;
+        return 0;
+    }
+}
+document.addEventListener('DOMContentLoaded', loadTenanciesNeedingAgreement);

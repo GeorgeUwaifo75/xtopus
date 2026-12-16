@@ -13,7 +13,7 @@ logger = logging.getLogger(__name__)
 from database import db
 from security import security
 from notify import send_emailjs_notification, create_notification
-from access import is_property_staff, find_property
+from access import is_property_staff, find_property, can_manage_property
 from database import new_id
 
 
@@ -406,7 +406,9 @@ async def send_property_message(request: Request):
             all_users = chat_data.get("users", [])
             if to_user_id:
                 # Replying to a chosen enquirer: they must have written about this property
-                if not thread_messages(chat_data.get("chat_messages", []), property_item, all_users, to_user_id):
+                requested = any(r.get("user_id") == to_user_id and r.get("property_id") == property_id
+                                for r in chat_data.get("property_requests", []))
+                if not requested and not thread_messages(chat_data.get("chat_messages", []), property_item, all_users, to_user_id):
                     return JSONResponse(status_code=400, content={"success": False,
                         "detail": "That person has no conversation about this property"})
                 receiver_id = to_user_id
@@ -778,105 +780,171 @@ async def test_email_simple(request: Request):
 # ============================================
 # REQUEST PROPERTY (Interest)
 # ============================================
+# ============================================
+# PROPERTY REQUESTS
+# "Request property" from a listing. The request waits in the property
+# staff's "Property requests" list until someone assigns the person as a
+# tenant (POST /api/admin/request_tenant_assignment closes it) or declines it.
+# ============================================
+PROPERTY_REQUEST_TYPES = ("property_request", "property_request_escalation")
+
+
+def property_request_staff(property_item: dict, users: list) -> list:
+    """Who should hear about a request: the property's creator, the creator's
+    own administrator, and any Administrator who manages it. The Super Admin
+    only when nobody else does."""
+    staff = [u for u in users if u.get("user_category") in ("Administrator", "Sub-Administrator", "Agent")
+             and is_property_staff(u, property_item, users)]
+    if not staff:
+        staff = [u for u in users if u.get("user_category") == "Super Administrator"]
+    return staff
+
+
+def close_property_requests(data: dict, user_id: str, property_id: str = None, status: str = "accepted",
+                            decided_by: str = None, reason: str = None) -> list:
+    """Close pending requests from user_id (for one property, or all) and
+    mark their notifications as treated. Returns the closed requests."""
+    now = datetime.now().isoformat()
+    closed = []
+    for r in data.get("property_requests", []):
+        if r.get("status") == "pending" and r.get("user_id") == user_id and (property_id is None or r.get("property_id") == property_id):
+            r.update({"status": status, "decided_at": now, "decided_by": decided_by})
+            if reason:
+                r["reason"] = reason
+            closed.append(r)
+    ids = {r["_id"] for r in closed}
+    for n in data.get("notifications", []):
+        if n.get("type") in PROPERTY_REQUEST_TYPES and (n.get("related_data") or {}).get("request_id") in ids:
+            n.update({"read": True, "treated": True, "treated_at": now})
+    return closed
+
+
 @router.post("/request_property")
 async def request_property(request: Request):
-    """User expresses interest in a property"""
+    """A signed-in user asks for a property."""
     try:
         current_user = get_current_user(request)
         if not current_user:
-            return JSONResponse(
-                status_code=401,
-                content={"success": False, "detail": "Not authenticated"}
-            )
-        
+            return JSONResponse(status_code=401, content={"success": False, "detail": "Please sign in to request a property"})
         body = await request.json()
         property_id = body.get("property_id")
-        
+        note = (body.get("message") or "").strip()[:500]
         if not property_id:
-            return JSONResponse(
-                status_code=400,
-                content={"success": False, "detail": "Property ID is required"}
-            )
-        
-        # Find property
-        properties = db.get_collection("properties")
-        property_item = None
-        for p in properties:
-            if p.get("_id") == property_id or p.get("id") == property_id:
-                property_item = p
-                break
-        
+            return JSONResponse(status_code=400, content={"success": False, "detail": "Property ID is required"})
+
+        data = db.get_data()
+        users = data.get("users", [])
+        property_item = find_property(data.get("properties", []), property_id)
         if not property_item:
-            return JSONResponse(
-                status_code=404,
-                content={"success": False, "detail": "Property not found"}
-            )
-        
-        # Get agent
-        created_by = property_item.get("created_by")
-        agent_user = None
-        users = db.get_collection("users")
-        for u in users:
-            if u.get("user_id") == created_by:
-                agent_user = u
-                break
-        
-        # Notify agent
-        if agent_user:
+            return JSONResponse(status_code=404, content={"success": False, "detail": "Property not found"})
+        if not property_item.get("available", True):
+            return JSONResponse(status_code=400, content={"success": False, "detail": "This property has already been let"})
+        uid = current_user.get("user_id")
+        if current_user.get("user_category") != "User":
+            return JSONResponse(status_code=400, content={"success": False,
+                "detail": "Only user accounts can request a property" if current_user.get("user_category") != "Tenant" else "You already have a tenancy"})
+        if is_property_staff(current_user, property_item, users):
+            return JSONResponse(status_code=400, content={"success": False, "detail": "You manage this property"})
+        existing = next((r for r in data.get("property_requests", [])
+                         if r.get("user_id") == uid and r.get("property_id") == property_id and r.get("status") == "pending"), None)
+        if existing:
+            return JSONResponse({"success": True, "already_requested": True,
+                                 "message": f"You already requested '{property_item.get('name')}'. The landlord has been told and will contact you."})
+
+        name = f"{current_user.get('first_name', '')} {current_user.get('last_name', '')}".strip() or uid
+        now = datetime.now().isoformat()
+        req = {
+            "_id": new_id("propreq"),
+            "property_id": property_id,
+            "property_name": property_item.get("name"),
+            "property_price": property_item.get("price"),
+            "user_id": uid,
+            "user_name": name,
+            "user_email": current_user.get("email", ""),
+            "message": note,
+            "status": "pending",
+            "created_at": now,
+        }
+        data.setdefault("property_requests", []).append(req)
+        staff = property_request_staff(property_item, users)
+        req["notified"] = [u.get("user_id") for u in staff]
+        if not db.update_data(data):
+            return JSONResponse(status_code=500, content={"success": False, "detail": "Could not save your request"})
+
+        for u in staff:
             create_notification(
-                agent_user.get("user_id"),
-                "property_request",
-                f"🏠 {current_user.get('user_id')} has requested information about your property '{property_item.get('name')}'.",
-                {
-                    "property_id": property_id,
-                    "property_name": property_item.get("name"),
-                    "requester": current_user.get("user_id")
-                }
-            )
-            
-            # Send email to agent
-            email_body = f"""
-Hello {agent_user.get('first_name', 'Agent')},
+                u.get("user_id"), "property_request",
+                f"{name} has requested '{property_item.get('name')}'." + (f' Note: "{note}"' if note else "") + " See Property requests on your dashboard.",
+                {"request_id": req["_id"], "property_id": property_id, "property_name": property_item.get("name"),
+                 "requester": uid, "thread_user": uid})
+            send_emailjs_notification(
+                u.get("email"),
+                f"Xtopus - Property request: {property_item.get('name')}",
+                f"""Hello {u.get('first_name', '')},
 
-{current_user.get('user_id')} has requested information about your property '{property_item.get('name')}'.
+{name} ({current_user.get('email', '')}) has requested the property '{property_item.get('name')}'.
+{('Their note: ' + note) if note else ''}
 
-Please login to view the details and respond.
+Sign in to Xtopus and open Property requests on your dashboard to assign them as a tenant, reply, or decline.
 
 Regards,
 Xtopus Team
-"""
-            send_emailjs_notification(
-                agent_user.get("email"),
-                f"Xtopus - Property Request: {property_item.get('name')}",
-                email_body
-            )
-        
-        # Also notify admins if agent doesn't respond
-        # Backup: the creator's own administrator (not every admin in the system)
-        backup_id = agent_user.get("created_by") if agent_user else None
-        admins = [u for u in users if u.get("user_id") == backup_id or
-                  (not agent_user and u.get("user_category") == "Super Administrator")]
-        for admin in admins:
-            if not agent_user or admin.get("user_id") != agent_user.get("user_id"):
-                create_notification(
-                    admin.get("user_id"),
-                    "property_request_escalation",
-                    f"📋 Property request from {current_user.get('user_id')} for '{property_item.get('name')}' - Admin notified as backup.",
-                    {
-                        "property_id": property_id,
-                        "property_name": property_item.get("name"),
-                        "requester": current_user.get("user_id")
-                    }
-                )
-        
-        return JSONResponse({
-            "success": True,
-            "message": f"Your request for '{property_item.get('name')}' has been sent to the agent. You will be contacted shortly."
-        })
-        
+""")
+        return JSONResponse({"success": True, "request_id": req["_id"],
+                             "message": f"Your request for '{property_item.get('name')}' has been sent to the landlord. You'll be notified when they respond."})
     except Exception as e:
         logger.error(f"Error requesting property: {e}")
-        return JSONResponse(
-            status_code=500,
-            content={"success": False, "detail": str(e)}
-        )
+        return JSONResponse(status_code=500, content={"success": False, "detail": "Could not send your request"})
+
+
+@router.get("/property_requests")
+async def list_property_requests(request: Request):
+    """Pending requests for properties the signed-in staff member looks after."""
+    try:
+        current_user = get_current_user(request)
+        if not current_user:
+            return JSONResponse(status_code=401, content={"success": False, "detail": "Not authenticated"})
+        data = db.get_data()
+        users = data.get("users", [])
+        props = {p.get("_id") or p.get("id"): p for p in data.get("properties", [])}
+        out = []
+        for r in data.get("property_requests", []):
+            if r.get("status") != "pending":
+                continue
+            p = props.get(r.get("property_id"))
+            if p and is_property_staff(current_user, p, users):
+                out.append({**r, "property_available": p.get("available", True)})
+        out.sort(key=lambda r: r.get("created_at") or "", reverse=True)
+        return JSONResponse({"success": True, "requests": out, "count": len(out)})
+    except Exception as e:
+        logger.error(f"Error listing property requests: {e}")
+        return JSONResponse(status_code=500, content={"success": False, "detail": "Failed to load property requests"})
+
+
+@router.post("/decline_property_request")
+async def decline_property_request(request: Request):
+    try:
+        current_user = get_current_user(request)
+        if not current_user:
+            return JSONResponse(status_code=401, content={"success": False, "detail": "Not authenticated"})
+        body = await request.json()
+        reason = (body.get("reason") or "").strip()[:300]
+        data = db.get_data()
+        req = next((r for r in data.get("property_requests", []) if r.get("_id") == body.get("request_id")), None)
+        if not req or req.get("status") != "pending":
+            return JSONResponse(status_code=404, content={"success": False, "detail": "Request not found or already dealt with"})
+        p = find_property(data.get("properties", []), req.get("property_id"))
+        if not p or not is_property_staff(current_user, p, data.get("users", [])):
+            return JSONResponse(status_code=403, content={"success": False, "detail": "You don't manage this property"})
+        close_property_requests(data, req["user_id"], req["property_id"], "declined", current_user.get("user_id"), reason)
+        if not db.update_data(data):
+            return JSONResponse(status_code=500, content={"success": False, "detail": "Could not save"})
+        create_notification(req["user_id"], "property_request_declined",
+                            f"Your request for '{req.get('property_name')}' was declined" + (f": {reason}" if reason else "."),
+                            {"property_id": req["property_id"], "property_name": req.get("property_name")})
+        return JSONResponse({"success": True, "message": f"Request from {req.get('user_name')} declined"})
+    except Exception as e:
+        logger.error(f"Error declining property request: {e}")
+        return JSONResponse(status_code=500, content={"success": False, "detail": "Could not decline the request"})
+
+

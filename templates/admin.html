@@ -9,6 +9,7 @@
 
     <div class="sidebar-label">Today</div>
     <a href="#tenantRequests" class="sidebar-link" onclick="setSidebarActive(this)"><i class="fas fa-user-plus" aria-hidden="true"></i>Tenant requests<span class="sidebar-count" id="navCountRequests" data-zero></span></a>
+    <a href="#propertyRequests" class="sidebar-link" onclick="setSidebarActive(this)"><i class="fas fa-house-user" aria-hidden="true"></i>Property requests<span class="sidebar-count" id="navCountPropRequests" data-zero></span></a>
     <a href="#roleRequests" class="sidebar-link" onclick="setSidebarActive(this)"><i class="fas fa-user-shield" aria-hidden="true"></i>Role requests<span class="sidebar-count" id="navCountRoles" data-zero></span></a>
     {% if user.user_category in ["Super Administrator", "Administrator"] %}
     <a href="#pendingPayments" class="sidebar-link" onclick="setSidebarActive(this)"><i class="fas fa-money-check" aria-hidden="true"></i>Payments to verify<span class="sidebar-count" id="navCountPayments" data-zero></span></a>
@@ -107,6 +108,8 @@
         {% set with_user = (rd.thread_user or rd.sender) if (rd.thread_user or rd.sender) != user.user_id else "" %}
         <li data-chat-key="{{ rd.property_id }}|{{ rd.thread_user or rd.sender }}"><button type="button" class="timeline-link" onclick="openConversation('{{ rd.property_id | e }}', '{{ with_user | e }}')">
             <p style="white-space:pre-line;">{{ notification.message }}</p><span class="when">{{ notification.created_at | nicedate(true) }} · Tap to reply</span></button></li>
+        {% elif notification.type == "property_request" %}
+        <li><a class="timeline-link" href="/dashboard#propertyRequests"><p style="white-space:pre-line;">{{ notification.message }}</p><span class="when">{{ notification.created_at | nicedate(true) }} · Tap to review</span></a></li>
         {% else %}
         <li><div><p style="white-space:pre-line;">{{ notification.message }}</p><span class="when">{{ notification.created_at | nicedate(true) }}</span></div></li>
         {% endif %}
@@ -170,6 +173,19 @@ async function loadDashboardStats() {
     setNavCount('navCountPayments', n('pending_payments'));
     setNavCount('navCountComplaints', escalated + unattended);
 
+    let needAgreement = 0;
+    try {
+        const na = await fetch('/api/agreements/tenancies_needing_agreement').then(r => r.json());
+        needAgreement = (na && na.success && na.count) || 0;
+    } catch (e) { /* the list itself shows any error */ }
+
+    let propertyRequests = 0;
+    try {
+        const pr = await fetch('/api/properties/property_requests').then(r => r.json());
+        propertyRequests = (pr && pr.success && pr.count) || 0;
+    } catch (e) { /* the list itself shows any error */ }
+    setNavCount('navCountPropRequests', propertyRequests);
+
     let roleRequests = 0;
     try {
         const rr = await fetch('/api/admin/get_role_upgrade_requests').then(r => r.json());
@@ -179,6 +195,8 @@ async function loadDashboardStats() {
 
     const items = [];
     const plural = (x, one, many) => `${x} ${x === 1 ? one : many}`;
+    if (needAgreement) items.push(attentionItem('fa-file-signature', 'warning', plural(needAgreement, 'approved tenant needs an agreement', 'approved tenants need an agreement'), 'Attach them to an agreement or create one so they can sign and pay', 'Set up', "location.hash='needsAgreement'"));
+    if (propertyRequests) items.push(attentionItem('fa-house-user', '', plural(propertyRequests, 'property request', 'property requests'), 'People asking to rent one of your properties', 'Review', "location.hash='propertyRequests'"));
     if (roleRequests) items.push(attentionItem('fa-user-shield', '', plural(roleRequests, 'role request to decide', 'role requests to decide'), 'Users asking to become an Agent, Sub-Admin or Administrator', 'Review', "location.hash='roleRequests'"));
     if (n('pending_tenants')) items.push(attentionItem('fa-user-plus', '', plural(n('pending_tenants'), 'tenant request to review', 'tenant requests to review'), 'Approve with rental dates, or decline', 'Review', "location.hash='tenantRequests'"));
     if (n('pending_payments')) items.push(attentionItem('fa-money-check', 'success', plural(n('pending_payments'), 'payment to verify', 'payments to verify'), 'Check the reference, then activate the tenancy', 'Verify', "location.hash='pendingPayments'"));
@@ -871,6 +889,20 @@ document.addEventListener('DOMContentLoaded', loadDashboardStats);
     <div id="tenantRequestActionResult" style="margin-top:1rem;"></div>
 </section>
 
+<!-- Approved tenants who still need a tenancy agreement -->
+<section class="card section-card" id="needsAgreement" hidden>
+    <h2>Tenancies waiting for an agreement</h2>
+    <p>These tenants are approved. Attach each one to an agreement (or create one) so they can sign it and pay.</p>
+    <div id="needsAgreementContainer"></div>
+</section>
+
+<!-- "Request property" requests from users -->
+<section class="card section-card" id="propertyRequests">
+    <h2>Property requests</h2>
+    <p>People who tapped “Request property” on one of your listings. Assign them as a tenant, reply in chat, or decline.</p>
+    <div id="propertyRequestsContainer"><p class="muted">Loading…</p></div>
+</section>
+
 <!-- Role upgrade requests (users asking to become Agent / Sub-Admin / Administrator) -->
 <section class="card section-card" id="roleRequests">
     <h2>Role requests</h2>
@@ -897,4 +929,5 @@ document.addEventListener('DOMContentLoaded', loadDashboardStats);
 <script>window.XT_REGIONS = {{ COUNTRIES | tojson }}; window.XT_DEFAULT_COUNTRY = {{ DEFAULT_COUNTRY | tojson }};</script>
 <script src="/static/js/page-admin2.js?v={{ asset_v }}"></script>
 <script src="/static/js/role-requests.js?v={{ asset_v }}"></script>
+<script src="/static/js/property-requests.js?v={{ asset_v }}"></script>
 {% endblock %}

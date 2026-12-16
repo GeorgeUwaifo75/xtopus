@@ -61,9 +61,15 @@ def _link_agreement_to_tenant(agreement, tenant_user, property_item, current_use
     db.update_collection_item("users", tenant_user.get("_id"), updates)
     db.update_collection_item("properties", property_item.get("_id") or property_item.get("id"),
                               {"agreement_id": agreement["_id"], "agreement_status": "pending"})
+    paid = tenant_user.get("tenant_status") == "pending_agreement" or tenant_user.get("payment_status") == "paid"
+    if paid:
+        next_text = "Your rent is already paid, so signing activates your tenancy."
+    else:
+        next_text = (f"After signing, pay your rent of {float(rent_amount):,.0f} from your dashboard. "
+                     "Your tenancy becomes active once the agreement is signed and the rent is paid.")
     create_notification(
         tenant_id, "agreement_created",
-        f"A tenancy agreement for '{property_item.get('name')}' is ready. Please review and sign it.",
+        f"Your tenancy agreement for '{property_item.get('name')}' is ready. Please review and sign it on your dashboard. {next_text}",
         {"agreement_id": agreement["_id"], "property_name": property_item.get("name"), "rent_amount": rent_amount})
     send_emailjs_notification(
         tenant_user.get("email"),
@@ -78,6 +84,7 @@ Agreement Details:
 - Rent: {float(rent_amount):,.0f}
 
 Please sign in to review and sign the agreement.
+{next_text}
 
 Regards,
 Xtopus Team
@@ -86,6 +93,71 @@ Xtopus Team
         current_user.get("user_id"), "agreement_created",
         f"Agreement for '{property_item.get('name')}' sent to {tenant_id} for signing.",
         {"agreement_id": agreement["_id"], "property_name": property_item.get("name")})
+
+
+# ============================================
+# NEXT STEP AFTER A TENANCY IS APPROVED
+# An approved tenant needs an agreement for their property: either one that
+# is waiting for a tenant ("attach") or a new one ("create").
+# ============================================
+def tenancy_agreement_step(data: dict, tenant_id: str, property_id: str) -> dict:
+    agreements = data.get("agreements", [])
+    linked = [a for a in agreements if a.get("tenant_id") == tenant_id and a.get("property_id") == property_id
+              and a.get("status") not in ("terminated", "cancelled")]
+    if linked:
+        a = sorted(linked, key=lambda a: a.get("created_at") or "")[-1]
+        return {"step": "linked", "agreement_id": a.get("_id"), "signed": bool(a.get("signed"))}
+    waiting = [a for a in agreements if a.get("property_id") == property_id and a.get("status") == "unassigned"]
+    if waiting:
+        return {"step": "attach", "agreements": [
+            {"_id": a.get("_id"), "name": a.get("name"), "rent_amount": a.get("rent_amount"),
+             "start_date": a.get("start_date"), "end_date": a.get("end_date")}
+            for a in sorted(waiting, key=lambda a: a.get("created_at") or "", reverse=True)]}
+    return {"step": "create"}
+
+
+def tenancy_summary(data: dict, tenant: dict, property_item: dict) -> dict:
+    pid = property_item.get("_id") or property_item.get("id")
+    return {
+        "user_id": tenant.get("user_id"),
+        "user_name": f"{tenant.get('first_name', '')} {tenant.get('last_name', '')}".strip() or tenant.get("user_id"),
+        "property_id": pid,
+        "property_name": property_item.get("name"),
+        "rent_amount": tenant.get("rent_amount") or property_item.get("price"),
+        "rental_start_date": tenant.get("rental_start_date"),
+        "rental_end_date": tenant.get("rental_end_date"),
+        "tenant_status": tenant.get("tenant_status"),
+        "next": tenancy_agreement_step(data, tenant.get("user_id"), pid),
+    }
+
+
+@router.get("/tenancies_needing_agreement")
+async def tenancies_needing_agreement(request: Request):
+    """Approved tenants on properties this administrator manages who have no
+    agreement yet, with what to do next (attach or create)."""
+    try:
+        current_user = get_current_user(request)
+        if not current_user:
+            return JSONResponse(status_code=401, content={"success": False, "detail": "Not authenticated"})
+        if current_user.get("user_category") not in ("Super Administrator", "Administrator"):
+            return JSONResponse({"success": True, "tenancies": [], "count": 0})
+        data = db.get_data()
+        users = data.get("users", [])
+        props = {p.get("_id") or p.get("id"): p for p in data.get("properties", [])}
+        out = []
+        for u in users:
+            if u.get("user_category") != "Tenant" or u.get("tenant_status") not in ("pending_payment", "pending_agreement"):
+                continue
+            p = props.get(u.get("assigned_property_id"))
+            if not p or not can_manage_property(current_user, p, users):
+                continue
+            t = tenancy_summary(data, u, p)
+            if t["next"]["step"] != "linked":
+                out.append(t)
+        return JSONResponse({"success": True, "tenancies": out, "count": len(out)})
+    except Exception as e:
+        logger.error(f"Error listing tenancies needing agreements: {e}")
+        return JSONResponse(status_code=500, content={"success": False, "detail": "Failed to load"})
 
 
 @router.post("/create_agreement")

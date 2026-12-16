@@ -215,6 +215,15 @@ strong { font-weight: 600; }
 section[id], .card[id] { scroll-margin-top: 90px; }
 .spinner-mini { display: inline-block; width: 18px; height: 18px; border: 3px solid var(--accent-tint); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
 
+/* Tenant activation steps */
+.steps { list-style: none; padding: 0; margin: 0.75rem 0 0; display: grid; gap: 0.75rem; }
+.steps li { display: flex; gap: 0.75rem; align-items: flex-start; color: var(--muted); }
+.steps li i { font-size: 20px; margin-top: 2px; color: var(--muted-2); }
+.steps li.done i { color: var(--success); }
+.steps li.now { color: var(--ink); }
+.steps li.now i { color: var(--accent); }
+.steps li strong { color: inherit; }
+
 /* Chat window */
 .chat-modal { max-width: 520px; display: flex; flex-direction: column; }
 .chat-messages { background: var(--surface-2); border-radius: 12px; padding: 0.75rem; height: min(50vh, 380px); overflow-y: auto; display: flex; flex-direction: column; gap: 0.5rem; }

@@ -357,12 +357,19 @@ async def request_tenant_assignment(request: Request):
             tenant_request["rental_end_date"] = rental_end_date
         
         data["tenant_requests"].append(tenant_request)
-        
+
+        # This deals with any "Request property" the person made for it
+        from routers.properties import close_property_requests
+        close_property_requests(data, target_user_id, property_id, "accepted", current_user.get("user_id"))
+
         success = db.update_data(data)
         
         if success:
-            # Find all administrators (Super Admin and Administrators)
-            admins = [u for u in users if u.get("user_category") in ["Super Administrator", "Administrator"]]
+            # Administrators who manage this property (not every administrator on the platform)
+            admins = [u for u in users if u.get("user_category") == "Administrator"
+                      and _can_manage_property(u, property_item, users)]
+            if not admins:
+                admins = [u for u in users if u.get("user_category") == "Super Administrator"]
             
             # Also find the direct admin if the requester is a Sub-Administrator
             if current_user.get("user_category") == "Sub-Administrator":
@@ -1629,7 +1636,8 @@ async def approve_tenant_request(request: Request):
                     create_notification(
                         requested_by,
                         "tenant_request_approved",
-                        f"✅ Your tenant request for {target_user_id} has been APPROVED by {current_user.get('user_id')}. The tenant can now make payment of ₦{property_price}.",
+                        f"Your tenant request for {target_user_id} was approved by {current_user.get('user_id')}. "
+                        f"Next, an administrator sets up the tenancy agreement; the tenant then signs it and pays ₦{float(property_price or 0):,.0f}.",
                         {
                             "request_id": request_id,
                             "user_id": target_user_id,
@@ -1653,7 +1661,8 @@ async def approve_tenant_request(request: Request):
                 create_notification(
                     target_user_id,
                     "tenant_approved_payment_required",
-                    f"🎉 Your tenant status has been approved by {current_user.get('user_id')}! Please make payment of ₦{property_price} to activate your tenancy.",
+                    f"You've been approved as the tenant of '{property_name}'. Next: your landlord prepares your tenancy agreement and you'll be notified to sign it. "
+                    f"Then pay your rent of ₦{float(property_price or 0):,.0f} on your dashboard. Your tenancy becomes active once both are done.",
                     {
                         "property_id": property_id,
                         "property_name": property_name,
@@ -1668,14 +1677,18 @@ async def approve_tenant_request(request: Request):
                 email_body = f"""
 Hello {target_user.get('first_name', 'Tenant')},
 
-🎉 Congratulations! Your tenant request has been APPROVED by {current_user.get('user_id')}.
+Congratulations! You've been approved as the tenant of '{property_name}'.
 
 Rental Details:
 - Property: {property_name}
 - Rental Period: {rental_start_date} to {rental_end_date}
-- Monthly Rent: ₦{property_price}
+- Rent: ₦{float(property_price or 0):,.0f}
 
-Please login to make your payment and complete the activation process.
+What happens next:
+1. Your landlord prepares your tenancy agreement. You'll get a notification and an email when it's ready.
+2. Sign the agreement on your Xtopus dashboard.
+3. Pay your rent on your dashboard (card or bank transfer).
+Your tenancy becomes active once the agreement is signed and the rent is paid.
 
 Regards,
 Xtopus Team
@@ -1686,13 +1699,13 @@ Xtopus Team
                     'name': 'Xtopus Property Management',
                     'email': 'geocorpsys@gmail.com',
                     'message': email_body,
-                    'subject': "Xtopus - Tenant Request Approved - Payment Required",
+                    'subject': "Xtopus - You're approved: next, sign your agreement and pay",
                     'product_name': property_name  # ← ADD THIS
                 }
                 
                 send_emailjs_notification(
                     target_user.get("email"),
-                    "Xtopus - Tenant Request Approved - Payment Required",
+                    "Xtopus - You're approved: next, sign your agreement and pay",
                     email_body,
                     template_params
                 )
@@ -1752,10 +1765,17 @@ Xtopus Team
                             }
                         )
             
+            # What the approver should do next: attach the tenant to an
+            # agreement waiting for one, or create a new agreement
+            tenancy = None
+            if action == "approve":
+                from routers.agreements import tenancy_summary
+                tenancy = tenancy_summary(db.get_data(), target_user, property_item)
             return JSONResponse({
                 "success": True,
                 "message": message,
                 "request": request_item,
+                "tenancy": tenancy,
                 "user": {
                     "user_id": target_user_id,
                     "user_category": target_user.get("user_category"),
@@ -3380,7 +3400,15 @@ async def get_notification_counts(request: Request):
         # Role upgrade requests this user is allowed to decide
         role_requests = pending_role_requests_for(user_category, users)
 
-        total_notifications = pending_tenants + pending_payments + pending_agreements + unread_messages + role_requests
+        # "Request property" requests for properties this user looks after
+        from routers.properties import is_property_staff as _is_staff
+        props_by_id = {p.get("_id") or p.get("id"): p for p in chat_data.get("properties", [])}
+        me = next((u for u in users if u.get("user_id") == user_id), current_user)
+        property_requests = sum(1 for r in chat_data.get("property_requests", [])
+                                if r.get("status") == "pending" and props_by_id.get(r.get("property_id"))
+                                and _is_staff(me, props_by_id[r["property_id"]], users))
+
+        total_notifications = pending_tenants + pending_payments + pending_agreements + unread_messages + role_requests + property_requests
         
         return JSONResponse({
             "success": True,
@@ -3390,6 +3418,7 @@ async def get_notification_counts(request: Request):
                 "pending_agreements": pending_agreements,
                 "unread_messages": unread_messages,
                 "role_requests": role_requests,
+                "property_requests": property_requests,
                 "total": total_notifications,
                 "user_role": user_category  # For debugging
             }

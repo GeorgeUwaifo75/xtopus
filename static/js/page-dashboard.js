@@ -612,7 +612,7 @@ async function refreshChat(propertyId) {
 // REQUEST PROPERTY
 // ============================================
 async function requestProperty(propertyId) {
-    if (!confirm('Would you like to request this property? The agent will be notified.')) {
+    if (!confirm('Request this property? The landlord will be notified and can assign it to you.')) {
         return;
     }
     
