@@ -95,7 +95,7 @@
     </p>
     <div style="display:flex; gap:1rem; flex-wrap:wrap; margin-top:1rem;">
         <button onclick="showUpgradeOptions()" class="btn btn-primary" style="background:var(--warning);">
-            ⬆️ Request Role Upgrade
+            Request role upgrade
         </button>
         <button onclick="showUpgradePrompt()" class="btn btn-primary" style="background:var(--accent);">
             💳 Upgrade to Paid Plan
@@ -104,7 +104,6 @@
             ✅ I've Made Payment (Offline)
         </button>
     </div>
-    <div id="upgradeOptionsResult" style="margin-top:1rem;"></div>
 </div>
 {% endif %}
 
@@ -136,34 +135,50 @@
 
 <!-- Role Upgrade Request (for regular users) -->
 {% if user.user_category == "User" %}
-<div class="card section-card">
-    <h3>Request Role Upgrade</h3>
-    <p>Request to be upgraded to a higher role with more permissions.</p>
-    
-    <div style="display:flex; gap:1rem; flex-wrap:wrap; margin-top:1rem;">
+{% set rur = user.role_upgrade_request or {} %}
+<section class="card section-card" id="roleUpgradeCard" aria-labelledby="roleUpgradeTitle">
+    <div class="card-header">
+        <h2 id="roleUpgradeTitle">Request a role upgrade</h2>
+        {% if rur.status == "pending" %}<span class="badge badge-warning">Awaiting approval</span>{% endif %}
+    </div>
+    {% if rur.status == "pending" %}
+    <p>You asked to become {{ 'an' if rur.requested_role in ['Administrator', 'Agent'] else 'a' }} <strong>{{ rur.requested_role }}</strong> on {{ rur.requested_at | nicedate }}{% if rur.approver_id %}; it was sent to {{ rur.approver_name }}{% endif %}.</p>
+    <p class="muted">You will get a notification and an email when it has been decided.</p>
+    {% else %}
+    {% if rur.status == "rejected" %}
+    <div class="alert alert-warning">Your last request to become {{ 'an' if rur.requested_role in ['Administrator', 'Agent'] else 'a' }} {{ rur.requested_role }} was declined{% if rur.rejection_reason %}: {{ rur.rejection_reason }}{% endif %}. You can send a new one.</div>
+    {% endif %}
+    <p class="muted">Landlords and property managers request <strong>Administrator</strong>. Staff working for a landlord request Sub-Administrator or Agent.</p>
+    <div class="row" style="gap:1rem; align-items:flex-start; margin-top:0.75rem;">
         <div style="flex:1; min-width:200px;">
-            <label style="display:block; margin-bottom:0.25rem; font-weight:500;">Select Role</label>
-            <select id="upgradeRole" class="form-control">
-                <option value="Administrator">Administrator</option>
+            <label for="upgradeRole">Role</label>
+            <select id="upgradeRole" class="form-control" onchange="loadUpgradeApprovers()">
+                <option value="Administrator">Administrator (landlord / manager)</option>
                 <option value="Sub-Administrator">Sub-Administrator</option>
                 <option value="Agent">Agent</option>
             </select>
         </div>
-        <div style="flex:2; min-width:200px;">
-            <label style="display:block; margin-bottom:0.25rem; font-weight:500;">Reason for Request</label>
-            <textarea id="upgradeReason" class="form-control" placeholder="Why do you want to be upgraded?" rows="2"></textarea>
+        <div style="flex:1; min-width:200px;">
+            <label for="upgradeApprover">Send to</label>
+            <select id="upgradeApprover" class="form-control"><option value="">Anyone who can approve it (recommended)</option></select>
+            <small class="muted" id="upgradeApproverHint"></small>
         </div>
     </div>
-    <button onclick="requestRoleUpgrade()" class="btn btn-primary" style="margin-top:0.5rem;">Submit Upgrade Request</button>
+    <div style="margin-top:0.75rem;">
+        <label for="upgradeReason">Why do you need this role?</label>
+        <textarea id="upgradeReason" class="form-control" rows="2" placeholder="For example: I own two buildings in Lekki and want to manage my tenants here."></textarea>
+    </div>
+    <button type="button" id="upgradeSubmit" onclick="requestRoleUpgrade()" class="btn btn-primary" style="margin-top:0.75rem;">Send request</button>
+    {% endif %}
     <div id="upgradeResult" style="margin-top:1rem;"></div>
-</div>
+</section>
 {% endif %}
 
 <!-- Pending Role Upgrade Requests (for Agents, Sub-Admins, Admins) -->
 {% if user.user_category in ["Super Administrator", "Administrator", "Sub-Administrator", "Agent"] %}
 <div class="card section-card">
-    <h3>Pending Role Upgrade Requests</h3>
-    <p>Review and approve or reject role upgrade requests from regular users.</p>
+    <h2 id="roleRequests">Role requests</h2>
+    <p>Users asking for a higher role that you are allowed to approve.</p>
     
     <div id="roleUpgradeRequestsContainer">
         <div style="color:var(--accent);">⏳ Loading requests...</div>
@@ -400,6 +415,7 @@
 </div>
 
 <script src="/static/js/page-dashboard.js?v={{ asset_v }}"></script>
+<script src="/static/js/role-requests.js?v={{ asset_v }}"></script>
 <style>
 .property-card {
     background: var(--white);

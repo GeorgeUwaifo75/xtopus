@@ -1311,8 +1311,7 @@ document.addEventListener('DOMContentLoaded', function() {
     // Load payment status and usage
     loadPaymentStatus();
     
-    // Load role upgrade requests for admins
-    loadRoleUpgradeRequests();
+    // (Role upgrade requests load themselves: see role-requests.js)
     
     // Load users and properties for dropdowns - only if can_assign_tenant is true
     if (XT.canAssignTenant) {
@@ -1581,231 +1580,84 @@ async function simulateUpgrade() {
 }
 
 // ============================================
-// REQUEST ROLE UPGRADE
+// REQUEST ROLE UPGRADE (regular users)
 // ============================================
+let _upgradeApprovers = null;
+
+async function loadUpgradeApprovers() {
+    const select = document.getElementById('upgradeApprover');
+    if (!select) return;
+    if (_upgradeApprovers === null) {
+        try {
+            const data = await fetch('/api/admin/get_approvers_for_upgrade').then(r => r.json());
+            _upgradeApprovers = (data.success && data.approvers) || [];
+        } catch (e) {
+            _upgradeApprovers = [];
+        }
+    }
+    const role = document.getElementById('upgradeRole').value;
+    const eligible = _upgradeApprovers.filter(a => (a.can_approve || []).includes(role));
+    select.innerHTML = '<option value="">Anyone who can approve it (recommended)</option>' +
+        eligible.map(a => `<option value="${esc(a.user_id)}">${esc(a.name)} (${esc(a.user_category)})</option>`).join('');
+    const hint = document.getElementById('upgradeApproverHint');
+    if (hint) {
+        hint.textContent = role === 'Administrator'
+            ? 'Administrator requests are approved by a Super Administrator.'
+            : role === 'Sub-Administrator'
+                ? 'Approved by an Administrator or a Super Administrator.'
+                : 'Approved by a Sub-Administrator, an Administrator or a Super Administrator.';
+    }
+}
+
 async function requestRoleUpgrade() {
     const role = document.getElementById('upgradeRole').value;
-    const reason = document.getElementById('upgradeReason').value;
+    const approverId = document.getElementById('upgradeApprover').value;
+    const reason = document.getElementById('upgradeReason').value.trim();
     const resultDiv = document.getElementById('upgradeResult');
-    const submitButton = document.querySelector('button[onclick="requestRoleUpgrade()"]');
-    
-    if (!role) {
-        alert('Please select a role to upgrade to.');
+    const submitButton = document.getElementById('upgradeSubmit');
+
+    if (reason.length < 10) {
+        resultDiv.innerHTML = '<div class="alert alert-warning">Please give a reason of at least 10 characters.</div>';
         return;
     }
-    
-    if (!reason || reason.length < 10) {
-        alert('Please provide a reason for your upgrade request (minimum 10 characters).');
-        return;
-    }
-    
-    if (submitButton) {
-        showButtonSpinner(submitButton);
-    }
-    resultDiv.innerHTML = '<div style="color:var(--accent);">⏳ Submitting request...</div>';
-    
+    if (submitButton) showButtonSpinner(submitButton);
+    resultDiv.innerHTML = '<p class="muted"><span class="spinner-mini"></span> Sending your request…</p>';
     try {
+        const body = { requested_role: role, reason: reason };
+        if (approverId) body.approver_id = approverId;
         const response = await fetch('/api/admin/request_role_upgrade', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                requested_role: role,
-                reason: reason
-            })
-        });
-        const data = await response.json();
-        
-        if (data.success) {
-            resultDiv.innerHTML = `
-                <div class="alert alert-success">✅ ${esc(data.message)}</div>
-                <p style="margin-top:0.5rem;">You will be notified once an administrator reviews your request.</p>
-            `;
-            document.getElementById('upgradeReason').value = '';
-            showToast('✅ Role upgrade request submitted!', 'success');
-        } else {
-            resultDiv.innerHTML = `
-                <div class="alert alert-error">❌ ${esc(data.detail || 'Failed to submit request')}</div>
-            `;
-        }
-    } catch (error) {
-        resultDiv.innerHTML = `
-            <div class="alert alert-error">❌ Error: ${esc(error.message)}</div>
-        `;
-    } finally {
-        if (submitButton) {
-            hideButtonSpinner(submitButton);
-        }
-    }
-}
-
-// ============================================
-// LOAD ROLE UPGRADE REQUESTS (For all roles)
-// ============================================
-async function loadRoleUpgradeRequests() {
-    const container = document.getElementById('roleUpgradeRequestsContainer');
-    if (!container) return;
-    
-    container.innerHTML = `
-        <div class="loading-placeholder">
-            <div class="spinner-mini"></div>
-            Loading requests...
-        </div>
-    `;
-    
-    try {
-        const response = await fetch('/api/admin/get_role_upgrade_requests');
-        const data = await response.json();
-        
-        if (data.success && data.requests && data.requests.length > 0) {
-            let html = '<div style="margin-top:0.5rem;">';
-            
-            data.requests.forEach(req => {
-                // Show which role can approve this request
-                let approverNeeded = '';
-                if (req.requested_role === 'Tenant') {
-                    approverNeeded = 'Can be approved by: Agent, Sub-Admin, Admin, Super Admin';
-                } else if (req.requested_role === 'Agent') {
-                    approverNeeded = 'Can be approved by: Sub-Admin, Admin, Super Admin';
-                } else if (req.requested_role === 'Sub-Administrator') {
-                    approverNeeded = 'Can be approved by: Admin, Super Admin';
-                } else if (req.requested_role === 'Administrator') {
-                    approverNeeded = 'Can only be approved by: Super Admin';
-                }
-                
-                html += `
-                    <div style="border:1px solid var(--border); padding:1rem; border-radius:8px; margin-bottom:0.75rem;">
-                        <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap;">
-                            <div>
-                                <strong style="color:var(--accent);">${esc(req.user_id)}</strong>
-                                <span style="margin-left:0.75rem;">${esc(req.first_name)} ${esc(req.last_name)}</span>
-                                <br>
-                                <small style="color:var(--muted);">
-                                    Email: ${esc(req.email)} | Requested: <strong>${esc(req.requested_role)}</strong>
-                                </small>
-                                <br>
-                                <small style="color:var(--muted-2);">
-                                    Approver: ${esc(req.approver_name || 'Not assigned')} | 
-                                    Reason: ${esc(req.reason || 'No reason provided')}
-                                </small>
-                                <br>
-                                <small style="color:var(--muted-2); font-size:0.7rem;">
-                                    Submitted: ${esc(new Date(req.requested_at).toLocaleString())}
-                                </small>
-                                <br>
-                                <small style="color:var(--muted-2); font-size:0.7rem;">
-                                    ${esc(approverNeeded)}
-                                </small>
-                            </div>
-                            <div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.5rem;">
-                                <button onclick="processRoleUpgrade('${escJs(req.user_id)}', 'approve', '${escJs(req.requested_role)}')" 
-                                        class="btn btn-primary" style="background:var(--success); font-size:0.85rem;">
-                                    ✅ Approve
-                                </button>
-                                <button onclick="processRoleUpgradeWithReason('${escJs(req.user_id)}', 'reject')" 
-                                        class="btn btn-primary" style="background:var(--danger); font-size:0.85rem;">
-                                    ❌ Reject
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                `;
-            });
-            
-            html += '</div>';
-            container.innerHTML = html;
-        } else {
-            container.innerHTML = `
-                <div style="text-align:center; padding:2rem; background:var(--surface-2); border-radius:8px;">
-                    <p style="color:var(--muted);">No pending role upgrade requests.</p>
-                </div>
-            `;
-        }
-    } catch (error) {
-        console.error('Error loading role upgrade requests:', error);
-        container.innerHTML = `<div class="alert alert-error">❌ Error loading requests: ${esc(error.message)}</div>`;
-    }
-}
-
-// ============================================
-// PROCESS ROLE UPGRADE WITH REASON (for reject)
-// ============================================
-async function processRoleUpgradeWithReason(userId, action) {
-    const reason = prompt('Please provide a reason for rejecting this request:');
-    if (reason === null) return;
-    if (!reason || reason.trim() === '') {
-        alert('Please provide a reason for rejection.');
-        return;
-    }
-    window._rejectionReason = reason;
-    await processRoleUpgrade(userId, action, null);
-}
-
-// ============================================
-// PROCESS ROLE UPGRADE (Updated with reason)
-// ============================================
-async function processRoleUpgrade(userId, action, requestedRole) {
-    if (action === 'approve') {
-        const roleText = requestedRole || 'the requested role';
-        if (!confirm(`Are you sure you want to approve ${userId} to become a ${roleText}?`)) {
-            return;
-        }
-    }
-    
-    const resultDiv = document.getElementById('roleUpgradeActionResult');
-    const confirmButton = event?.target || document.querySelector('#roleUpgradeRequestsContainer .btn-primary');
-    
-    if (confirmButton) {
-        showButtonSpinner(confirmButton);
-    }
-    resultDiv.innerHTML = '<div style="color:var(--accent);">⏳ Processing...</div>';
-    
-    try {
-        const body = {
-            user_id: userId,
-            action: action
-        };
-        
-        if (action === 'approve') {
-            body.requested_role = requestedRole;
-        } else {
-            body.reason = window._rejectionReason || 'No reason provided';
-        }
-        
-        const response = await fetch('/api/admin/process_role_upgrade', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(body)
         });
         const data = await response.json();
-        
         if (data.success) {
-            let statusMessage = data.message;
-            if (data.payment_status) {
-                statusMessage += ` (Payment Status: ${data.payment_status})`;
-            }
-            resultDiv.innerHTML = `
-                <div class="alert alert-success">✅ ${esc(statusMessage)}</div>
-            `;
-            showToast('✅ ' + data.message, 'success');
-            loadRoleUpgradeRequests();
-            // Also reload notifications and users
-            updateNotificationBadge();
+            showToast('Role upgrade request sent', 'success');
+            setTimeout(() => window.location.reload(), 1200);
+            resultDiv.innerHTML = `<div class="alert alert-success">${esc(data.message)}</div>`;
         } else {
-            resultDiv.innerHTML = `
-                <div class="alert alert-error">❌ ${esc(data.detail || 'Failed to process request')}</div>
-            `;
+            resultDiv.innerHTML = `<div class="alert alert-danger">${esc(data.detail || 'Could not send the request')}</div>`;
         }
     } catch (error) {
-        resultDiv.innerHTML = `
-            <div class="alert alert-error">❌ Error: ${esc(error.message)}</div>
-        `;
+        resultDiv.innerHTML = `<div class="alert alert-danger">${esc(error.message)}</div>`;
     } finally {
-        if (confirmButton) {
-            hideButtonSpinner(confirmButton);
-        }
-        window._rejectionReason = null;
+        if (submitButton) hideButtonSpinner(submitButton);
     }
 }
+
+// The "Request role upgrade" button in the free-plan banner jumps to the form
+function showUpgradeOptions() {
+    const card = document.getElementById('roleUpgradeCard');
+    if (!card) return;
+    card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const role = document.getElementById('upgradeRole');
+    if (role) setTimeout(() => role.focus(), 400);
+}
+
+document.addEventListener('DOMContentLoaded', loadUpgradeApprovers);
+
+// Role upgrade requests (list, approve, reject) live in role-requests.js,
+// shared with the Super Admin / Administrator dashboard.
 
 // Add this to the dashboard.html script section
 
@@ -2017,147 +1869,6 @@ async function payRentWithPaystack() {
         property_name: propertyName,
         user_id: XT.userId
     });
-}
-
-
-// ============================================
-// SHOW UPGRADE OPTIONS (Role Upgrade with Approver)
-// ============================================
-async function showUpgradeOptions() {
-    const resultDiv = document.getElementById('upgradeOptionsResult');
-    if (!resultDiv) {
-        // Try alternate ID
-        const altDiv = document.getElementById('upgradeResult');
-        if (altDiv) {
-            showRoleUpgradeModal();
-        }
-        return;
-    }
-    
-    // Show role upgrade options
-    resultDiv.innerHTML = `
-        <div style="border:2px solid var(--accent); padding:1.5rem; border-radius:8px; background:var(--accent-tint); margin-top:1rem;">
-            <h4 style="color:var(--accent);">Request Role Upgrade</h4>
-            <p style="color:var(--muted); font-size:0.9rem;">Request to be upgraded to a higher role with more permissions.</p>
-            
-            <div style="display:grid; grid-template-columns: 1fr 1fr; gap:1rem; margin-top:1rem;">
-                <div>
-                    <label style="display:block; margin-bottom:0.25rem; font-weight:500;">Select Role</label>
-                    <select id="upgradeRoleSelect" class="form-control">
-                        <option value="Agent">Agent</option>
-                        <option value="Sub-Administrator">Sub-Administrator</option>
-                        <option value="Administrator">Administrator</option>
-                    </select>
-                </div>
-                <div>
-                    <label style="display:block; margin-bottom:0.25rem; font-weight:500;">Select Approver</label>
-                    <select id="upgradeApproverSelect" class="form-control">
-                        <option value="">Loading approvers...</option>
-                    </select>
-                </div>
-            </div>
-            <div style="margin-top:1rem;">
-                <label style="display:block; margin-bottom:0.25rem; font-weight:500;">Reason for Request</label>
-                <textarea id="upgradeReasonText" class="form-control" placeholder="Why do you want to be upgraded?" rows="2"></textarea>
-            </div>
-            <div style="display:flex; gap:0.5rem; margin-top:1rem;">
-                <button onclick="submitRoleUpgradeRequest()" class="btn btn-primary">Submit Request</button>
-                <button onclick="document.getElementById('upgradeOptionsResult').innerHTML=''" class="btn btn-secondary">Cancel</button>
-            </div>
-            <div id="roleUpgradeSubmitResult" style="margin-top:1rem;"></div>
-        </div>
-    `;
-    
-    // Load approvers
-    try {
-        const response = await fetch('/api/admin/get_approvers_for_upgrade');
-        const data = await response.json();
-        const select = document.getElementById('upgradeApproverSelect');
-        
-        if (data.success && data.approvers && data.approvers.length > 0) {
-            select.innerHTML = '<option value="">-- Select Approver --</option>';
-            data.approvers.forEach(approver => {
-                const option = document.createElement('option');
-                option.value = approver.user_id;
-                option.textContent = `${approver.name} (${approver.user_category}) - ${approver.email}`;
-                select.appendChild(option);
-            });
-        } else {
-            select.innerHTML = '<option value="">No approvers available</option>';
-        }
-    } catch (error) {
-        console.error('Error loading approvers:', error);
-        document.getElementById('upgradeApproverSelect').innerHTML = '<option value="">Error loading approvers</option>';
-    }
-}
-
-// ============================================
-// SUBMIT ROLE UPGRADE REQUEST
-// ============================================
-async function submitRoleUpgradeRequest() {
-    const role = document.getElementById('upgradeRoleSelect').value;
-    const approverId = document.getElementById('upgradeApproverSelect').value;
-    const reason = document.getElementById('upgradeReasonText').value;
-    const resultDiv = document.getElementById('roleUpgradeSubmitResult');
-    const submitButton = document.querySelector('#upgradeOptionsResult .btn-primary');
-    
-    if (!role) {
-        alert('Please select a role to upgrade to.');
-        return;
-    }
-    
-    if (!approverId) {
-        alert('Please select an approver for your request.');
-        return;
-    }
-    
-    if (!reason || reason.length < 10) {
-        alert('Please provide a reason for your upgrade request (minimum 10 characters).');
-        return;
-    }
-    
-    if (submitButton) {
-        showButtonSpinner(submitButton);
-    }
-    resultDiv.innerHTML = '<div style="color:var(--accent);">⏳ Submitting request...</div>';
-    
-    try {
-        const response = await fetch('/api/admin/request_role_upgrade', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                requested_role: role,
-                approver_id: approverId,
-                reason: reason
-            })
-        });
-        const data = await response.json();
-        
-        if (data.success) {
-            resultDiv.innerHTML = `
-                <div class="alert alert-success">✅ ${esc(data.message)}</div>
-                <p style="margin-top:0.5rem;">You will be notified once your request is reviewed.</p>
-            `;
-            document.getElementById('upgradeReasonText').value = '';
-            showToast('✅ Role upgrade request submitted!', 'success');
-            // Hide the options after a delay
-            setTimeout(() => {
-                document.getElementById('upgradeOptionsResult').innerHTML = '';
-            }, 5000);
-        } else {
-            resultDiv.innerHTML = `
-                <div class="alert alert-error">❌ ${esc(data.detail || 'Failed to submit request')}</div>
-            `;
-        }
-    } catch (error) {
-        resultDiv.innerHTML = `
-            <div class="alert alert-error">❌ Error: ${esc(error.message)}</div>
-        `;
-    } finally {
-        if (submitButton) {
-            hideButtonSpinner(submitButton);
-        }
-    }
 }
 
 

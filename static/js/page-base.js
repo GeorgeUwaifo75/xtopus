@@ -698,6 +698,19 @@ function exportReport(reportType) {
             });
         }
         
+        // Role upgrade requests this user can decide
+        if (counts.role_requests > 0) {
+            hasNotifications = true;
+            items.push({
+                icon: '🛡️',
+                title: `${counts.role_requests} Role Request${counts.role_requests > 1 ? 's' : ''}`,
+                description: 'Users asking for a higher role',
+                badge: counts.role_requests,
+                class: 'pending-tenant',
+                action: '/dashboard#roleRequests'
+            });
+        }
+
         // Unread Messages (all users)
         if (counts.unread_messages > 0) {
             hasNotifications = true;

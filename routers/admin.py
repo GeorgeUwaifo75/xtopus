@@ -3357,7 +3357,10 @@ async def get_notification_counts(request: Request):
         # ============================================
         # TOTAL NOTIFICATIONS
         # ============================================
-        total_notifications = pending_tenants + pending_payments + pending_agreements + unread_messages
+        # Role upgrade requests this user is allowed to decide
+        role_requests = pending_role_requests_for(user_category, users)
+
+        total_notifications = pending_tenants + pending_payments + pending_agreements + unread_messages + role_requests
         
         return JSONResponse({
             "success": True,
@@ -3366,6 +3369,7 @@ async def get_notification_counts(request: Request):
                 "pending_payments": pending_payments,
                 "pending_agreements": pending_agreements,
                 "unread_messages": unread_messages,
+                "role_requests": role_requests,
                 "total": total_notifications,
                 "user_role": user_category  # For debugging
             }
@@ -4819,6 +4823,20 @@ APPROVAL_HIERARCHY = {
 }
 
 
+def can_approve_role(approver_category: str, requested_role: str) -> bool:
+    """True if someone with `approver_category` may decide a request for
+    `requested_role` (unknown roles fall back to Super Admin / Administrator)."""
+    if requested_role in APPROVAL_HIERARCHY:
+        return approver_category in APPROVAL_HIERARCHY[requested_role]
+    return approver_category in ("Super Administrator", "Administrator")
+
+
+def pending_role_requests_for(approver_category: str, users: list) -> int:
+    return sum(1 for u in users
+               if (u.get("role_upgrade_request") or {}).get("status") == "pending"
+               and can_approve_role(approver_category, u["role_upgrade_request"].get("requested_role", "")))
+
+
 @router.get("/get_approvers_for_upgrade")
 async def get_approvers_for_upgrade(request: Request):
     """Get list of users who can approve role upgrade requests"""
@@ -4851,7 +4869,7 @@ async def get_approvers_for_upgrade(request: Request):
                     "user_id": u.get("user_id"),
                     "name": f"{u.get('first_name', '')} {u.get('last_name', '')}".strip() or u.get("user_id"),
                     "user_category": user_category,
-                    "email": u.get("email", "")
+                    "can_approve": [role for role in APPROVAL_HIERARCHY if can_approve_role(user_category, role)],
                 })
         
         return JSONResponse({
@@ -4981,12 +4999,12 @@ async def request_role_upgrade(request: Request):
             # Notify the approver (or, with none chosen, everyone eligible)
             for eligible in ([] if approver_id else [u for u in users if u.get("user_category") in allowed_approvers]):
                 create_notification(eligible.get("user_id"), "role_upgrade_request",
-                                    f"📋 {current_user.get('user_id')} has requested to be upgraded to {requested_role}. Reason: {reason}",
+                                    f"{current_user.get('user_id')} has asked to become {'an' if requested_role[0] in 'AEIOU' else 'a'} {requested_role}. Reason: {reason}. Review it under Role requests on your dashboard.",
                                     {"user_id": current_user.get("user_id"), "requested_role": requested_role, "request_id": request_id})
             create_notification(
                 approver_id,
                 "role_upgrade_request",
-                f"📋 {current_user.get('user_id')} has requested to be upgraded to {requested_role}. Reason: {reason}",
+                f"{current_user.get('user_id')} has asked to become {'an' if requested_role[0] in 'AEIOU' else 'a'} {requested_role}. Reason: {reason}. Review it under Role requests on your dashboard.",
                 {
                     "user_id": current_user.get("user_id"),
                     "requested_role": requested_role,
@@ -5001,7 +5019,7 @@ async def request_role_upgrade(request: Request):
                     create_notification(
                         u.get("user_id"),
                         "role_upgrade_request",
-                        f"📋 {current_user.get('user_id')} has requested to be upgraded to {requested_role} (Approver: {target_user['role_upgrade_request']['approver_name']})",
+                        f"{current_user.get('user_id')} has asked to become {'an' if requested_role[0] in 'AEIOU' else 'a'} {requested_role} (chosen approver: {target_user['role_upgrade_request']['approver_name']}). See Role requests on your dashboard.",
                         {
                             "user_id": current_user.get("user_id"),
                             "requested_role": requested_role,
@@ -5072,8 +5090,7 @@ async def get_role_upgrade_requests(request: Request):
                 approver_id = upgrade_req.get("approver_id", "")
                 
                 # Visible only to roles allowed to approve this request
-                is_visible = user_category in APPROVAL_HIERARCHY.get(requested_role, []) or (
-                    requested_role not in APPROVAL_HIERARCHY and user_category in ["Super Administrator", "Administrator"])
+                is_visible = can_approve_role(user_category, requested_role)
                 
                 if is_visible:
                     requests.append({

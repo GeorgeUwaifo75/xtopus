@@ -9,6 +9,7 @@
 
     <div class="sidebar-label">Today</div>
     <a href="#tenantRequests" class="sidebar-link" onclick="setSidebarActive(this)"><i class="fas fa-user-plus" aria-hidden="true"></i>Tenant requests<span class="sidebar-count" id="navCountRequests" data-zero></span></a>
+    <a href="#roleRequests" class="sidebar-link" onclick="setSidebarActive(this)"><i class="fas fa-user-shield" aria-hidden="true"></i>Role requests<span class="sidebar-count" id="navCountRoles" data-zero></span></a>
     {% if user.user_category in ["Super Administrator", "Administrator"] %}
     <a href="#pendingPayments" class="sidebar-link" onclick="setSidebarActive(this)"><i class="fas fa-money-check" aria-hidden="true"></i>Payments to verify<span class="sidebar-count" id="navCountPayments" data-zero></span></a>
     {% endif %}
@@ -93,6 +94,20 @@
     </ul>
 </section>
 
+{% if notifications %}
+<section class="card section-card" id="recentUpdates" aria-labelledby="recentTitle">
+    <div class="card-header">
+        <h2 id="recentTitle">Recent updates</h2>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="markAllAsRead(event); this.closest('section').remove();">Mark all as read</button>
+    </div>
+    <ul class="timeline">
+    {% for notification in notifications | reverse %}
+        <li><div><p style="white-space:pre-line;">{{ notification.message }}</p><span class="when">{{ notification.created_at | nicedate(true) }}</span></div></li>
+    {% endfor %}
+    </ul>
+</section>
+{% endif %}
+
 <!-- Add this script after the stats -->
 <script>
 // Key numbers + "Needs your attention" queue
@@ -148,8 +163,16 @@ async function loadDashboardStats() {
     setNavCount('navCountPayments', n('pending_payments'));
     setNavCount('navCountComplaints', escalated + unattended);
 
+    let roleRequests = 0;
+    try {
+        const rr = await fetch('/api/admin/get_role_upgrade_requests').then(r => r.json());
+        roleRequests = (rr && rr.success && rr.count) || 0;
+    } catch (e) { /* the list itself shows any error */ }
+    setNavCount('navCountRoles', roleRequests);
+
     const items = [];
     const plural = (x, one, many) => `${x} ${x === 1 ? one : many}`;
+    if (roleRequests) items.push(attentionItem('fa-user-shield', '', plural(roleRequests, 'role request to decide', 'role requests to decide'), 'Users asking to become an Agent, Sub-Admin or Administrator', 'Review', "location.hash='roleRequests'"));
     if (n('pending_tenants')) items.push(attentionItem('fa-user-plus', '', plural(n('pending_tenants'), 'tenant request to review', 'tenant requests to review'), 'Approve with rental dates, or decline', 'Review', "location.hash='tenantRequests'"));
     if (n('pending_payments')) items.push(attentionItem('fa-money-check', 'success', plural(n('pending_payments'), 'payment to verify', 'payments to verify'), 'Check the reference, then activate the tenancy', 'Verify', "location.hash='pendingPayments'"));
     if (escalated) items.push(attentionItem('fa-triangle-exclamation', 'danger', plural(escalated, 'complaint escalated to you', 'complaints escalated to you'), 'Unattended for 3 days or more', 'Open', "location.hash='complaints'"));
@@ -815,6 +838,14 @@ document.addEventListener('DOMContentLoaded', loadDashboardStats);
     <div id="tenantRequestActionResult" style="margin-top:1rem;"></div>
 </section>
 
+<!-- Role upgrade requests (users asking to become Agent / Sub-Admin / Administrator) -->
+<section class="card section-card" id="roleRequests">
+    <h2>Role requests</h2>
+    <p>Users asking for a higher role. Administrator requests can only be approved by a Super Administrator.</p>
+    <div id="roleUpgradeRequestsContainer"><p class="muted">Loading requests…</p></div>
+    <div id="roleUpgradeActionResult" style="margin-top:1rem;"></div>
+</section>
+
 <!-- Admin: Pending Payment Confirmations -->
 {% if user.user_category in ["Super Administrator", "Administrator"] %}
 <section class="card section-card" id="pendingPayments">
@@ -831,4 +862,5 @@ document.addEventListener('DOMContentLoaded', loadDashboardStats);
 </div><!-- /.app-layout -->
 
 <script src="/static/js/page-admin2.js?v={{ asset_v }}"></script>
+<script src="/static/js/role-requests.js?v={{ asset_v }}"></script>
 {% endblock %}
