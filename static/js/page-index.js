@@ -519,13 +519,16 @@ async function requestProperty(propertyId) {
 // HOME PAGE SEARCH (filters the listings shown on the page)
 // ============================================
 function filterHomes() {
-    const state = (document.getElementById('searchState') || {}).value || '';
+    // value is "Country|State", or "Country|" for a whole country
+    const location = (document.getElementById('searchState') || {}).value || '';
+    const [wantCountry, wantState] = location.split('|');
     const max = parseFloat((document.getElementById('searchMax') || {}).value) || 0;
     const text = ((document.getElementById('searchText') || {}).value || '').trim().toLowerCase();
     const cards = document.querySelectorAll('#homesGrid .property-card');
     let shown = 0;
     cards.forEach(card => {
-        const ok = (!state || card.dataset.state === state)
+        const [country, state] = (card.dataset.location || '|').split('|');
+        const ok = (!location || (country === wantCountry && (!wantState || state === wantState)))
             && (!max || parseFloat(card.dataset.price || 0) <= max)
             && (!text || (card.dataset.text || '').includes(text));
         card.hidden = !ok;

@@ -33,12 +33,19 @@
 
 <section id="homes" class="section" aria-labelledby="homesTitle" style="padding-top:1rem;">
     <form class="search-bar" id="homeSearch" role="search" onsubmit="event.preventDefault(); filterHomes();">
-        <label>State
+        <label>Location
             <select id="searchState" onchange="filterHomes()">
-                <option value="">All states</option>
-                {% for st in properties | map(attribute="building_state") | select | unique | sort %}
-                <option value="{{ st }}">{{ st }}</option>
-                {% endfor %}
+                <option value="">All locations</option>
+                {% set locs = [] %}
+                {% for p in properties %}{% set pair = (p.building_country or DEFAULT_COUNTRY) ~ '|' ~ (p.building_state or '') %}{% if pair not in locs %}{% set _ = locs.append(pair) %}{% endif %}{% endfor %}
+                {% for c in COUNTRIES %}{% set in_c = locs | select("startingwith", c ~ "|") | list %}{% if in_c %}
+                <optgroup label="{{ c }}">
+                    <option value="{{ c }}|">All of {{ c }}</option>
+                    {% for pair in in_c | sort %}{% set st = pair.split('|', 1)[1] %}{% if st %}
+                    <option value="{{ pair }}">{{ st }}</option>
+                    {% endif %}{% endfor %}
+                </optgroup>
+                {% endif %}{% endfor %}
             </select>
         </label>
         <label>Max rent (₦)
@@ -59,7 +66,7 @@
     <div class="property-grid" id="homesGrid">
         {% for property in properties %}
         <article class="property-card"
-                 data-state="{{ property.building_state or '' }}"
+                 data-location="{{ property.building_country or DEFAULT_COUNTRY }}|{{ property.building_state or '' }}"
                  data-price="{{ property.price or 0 }}"
                  data-text="{{ (property.name ~ ' ' ~ (property.building_name or '') ~ ' ' ~ (property.building_address or '') ~ ' ' ~ (property.description or '')) | lower }}">
             {% if property.photos and property.photos|length > 0 %}
@@ -73,7 +80,7 @@
                     <h3 class="property-title">{{ property.name }}</h3>
                     <span class="badge badge-success">Available</span>
                 </div>
-                <p class="property-location">{{ property.building_name }}{% if property.building_state %} · {{ property.building_state }}{% endif %}</p>
+                <p class="property-location">{{ property.building_name }}{% if property.building_state %} · {{ property.building_state }}, {{ property.building_country or DEFAULT_COUNTRY }}{% endif %}</p>
                 {% if property.description %}<p class="property-description">{{ property.description }}</p>{% endif %}
                 <div class="property-meta">
                     <span class="property-price">₦{{ "{:,.0f}".format(property.price or 0) }}<span class="muted small" style="font-family:var(--font); font-weight:400;"> rent</span></span>

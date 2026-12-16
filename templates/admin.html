@@ -389,7 +389,21 @@ document.addEventListener('DOMContentLoaded', loadDashboardStats);
                 <input type="text" name="name" id="buildingName" placeholder="Building Name" class="form-control" required>
                 <textarea name="description" id="buildingDescription" placeholder="Description" class="form-control" required></textarea>
                 <input type="text" name="address" id="buildingAddress" placeholder="Address" class="form-control" required>
-                <input type="text" name="state" id="buildingState" placeholder="State" class="form-control" required>
+                <div class="row" style="gap:0.5rem;">
+                    <div style="flex:1; min-width:160px;">
+                        <label for="buildingCountry">Country</label>
+                        <select name="country" id="buildingCountry" class="form-control" required data-region-target="buildingState">
+                            {% for c in COUNTRIES %}<option value="{{ c }}"{% if c == DEFAULT_COUNTRY %} selected{% endif %}>{{ c }}</option>{% endfor %}
+                        </select>
+                    </div>
+                    <div style="flex:1; min-width:160px;">
+                        <label for="buildingState" id="buildingStateLabel">{{ COUNTRIES[DEFAULT_COUNTRY].division }}</label>
+                        <select name="state" id="buildingState" class="form-control" required data-region-label="buildingStateLabel">
+                            <option value="">Select {{ COUNTRIES[DEFAULT_COUNTRY].division | lower }}</option>
+                            {% for r in COUNTRIES[DEFAULT_COUNTRY].regions %}<option value="{{ r }}">{{ r }}</option>{% endfor %}
+                        </select>
+                    </div>
+                </div>
                 <input type="text" name="unit_type" id="buildingUnitType" placeholder="Unit Type (e.g., Apartments)" class="form-control" required>
                 <input type="number" name="number_of_units" id="buildingUnits" placeholder="Number of Units" class="form-control" required>
                 <input type="text" name="category" id="buildingCategory" placeholder="Category (e.g., Whole rental)" class="form-control" required>
@@ -493,6 +507,10 @@ document.addEventListener('DOMContentLoaded', loadDashboardStats);
                 style="padding:0.75rem 1.5rem; background:none; border:none; border-bottom:3px solid transparent; cursor:pointer; font-weight:600; color:var(--muted); font-size:1rem; transition:all 0.3s ease;">
             🚫 Eviction Notice
         </button>
+        <button class="tab-btn" data-tab="tabAgreementList" onclick="switchTab('agreementsModule', 'tabAgreementList'); loadAgreementsList();" 
+                style="padding:0.75rem 1.5rem; background:none; border:none; border-bottom:3px solid transparent; cursor:pointer; font-weight:600; color:var(--muted); font-size:1rem; transition:all 0.3s ease;">
+            All agreements
+        </button>
     </div>
     
     <!-- Tab Content -->
@@ -500,20 +518,23 @@ document.addEventListener('DOMContentLoaded', loadDashboardStats);
         <div style="border:1px solid var(--success); padding:1.5rem; border-radius:8px; border-left:4px solid var(--success);">
             <h3 style="margin-top:0; color:var(--success);">Create Agreement / Contract</h3>
             <form id="createAgreementForm" style="display:flex; flex-direction:column; gap:0.5rem; margin-top:0.5rem;">
-                <select id="agreementProperty" class="form-control" required>
+                <select id="agreementProperty" class="form-control" required onchange="agreementPropertyChosen(this)">
                     <option value="">Select Property</option>
                     {% for property in properties %}
-                    <option value="{{ property._id or property.id }}">{{ property.name }}</option>
+                    <option value="{{ property._id or property.id }}" data-price="{{ property.price or '' }}">{{ property.name }}</option>
                     {% endfor %}
                 </select>
-                <select id="agreementTenant" class="form-control" required>
-                    <option value="">Select Tenant</option>
+                <select id="agreementTenant" class="form-control">
+                    <option value="">No tenant yet (attach one later)</option>
                     {% for tenant in document_tenants|default([]) %}
                     <option value="{{ tenant.user_id }}">{{ tenant.first_name }} {{ tenant.last_name }} ({{ tenant.user_id }})</option>
                     {% endfor %}
                 </select>
-                <input type="date" id="agreementStartDate" class="form-control" required>
-                <input type="date" id="agreementEndDate" class="form-control" required>
+                <div class="row" style="gap:0.5rem;">
+                    <label style="flex:1; min-width:140px;">Start date<input type="date" id="agreementStartDate" class="form-control"></label>
+                    <label style="flex:1; min-width:140px;">End date<input type="date" id="agreementEndDate" class="form-control"></label>
+                </div>
+                <small class="muted">Dates are required when a tenant is selected; without a tenant they can be set when one is attached.</small>
                 <input type="number" id="agreementRentAmount" placeholder="Rent Amount (₦)" class="form-control" required>
                 <textarea id="agreementTerms" placeholder="Terms & Conditions" class="form-control" rows="3" required></textarea>
                 <button type="submit" class="btn btn-primary" style="background:var(--success);">Create Agreement</button>
@@ -522,6 +543,11 @@ document.addEventListener('DOMContentLoaded', loadDashboardStats);
         </div>
     </div>
     
+    <div id="tabAgreementList" class="tab-content" style="display:none;">
+        <p class="muted">Agreements for the properties you manage. Those marked “No tenant yet” can be attached to a tenant of that property.</p>
+        <div id="agreementsListContainer"><p class="muted">Loading…</p></div>
+    </div>
+
     <div id="tabWarning" class="tab-content" style="display:none;">
         <div style="border:1px solid var(--warning); padding:1.5rem; border-radius:8px; border-left:4px solid var(--warning);">
             <h3 style="margin-top:0; color:var(--warning);">Create Warning Letter</h3>
@@ -861,6 +887,7 @@ document.addEventListener('DOMContentLoaded', loadDashboardStats);
 </div><!-- /.app-main -->
 </div><!-- /.app-layout -->
 
+<script>window.XT_REGIONS = {{ COUNTRIES | tojson }}; window.XT_DEFAULT_COUNTRY = {{ DEFAULT_COUNTRY | tojson }};</script>
 <script src="/static/js/page-admin2.js?v={{ asset_v }}"></script>
 <script src="/static/js/role-requests.js?v={{ asset_v }}"></script>
 {% endblock %}

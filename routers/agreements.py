@@ -32,198 +32,248 @@ def get_current_user(request: Request):
 # ============================================
 # CREATE AGREEMENT / CONTRACT
 # ============================================
+# An agreement can be created before the property has a tenant (status
+# "unassigned"), for example straight after the property is created. A tenant
+# is attached later with POST /attach_tenant, which then works exactly like
+# creating the agreement for that tenant: they are notified and asked to sign.
+
+def _date_ok(value):
+    try:
+        return datetime.fromisoformat(str(value)[:10]).date()
+    except (TypeError, ValueError):
+        return None
+
+
+def _tenant_assigned_to(tenant_user, property_item, property_id):
+    return (tenant_user.get("assigned_property_id") == property_id
+            or property_item.get("occupied_by") == tenant_user.get("user_id"))
+
+
+def _link_agreement_to_tenant(agreement, tenant_user, property_item, current_user):
+    """Point the tenant at the agreement and tell them to sign it."""
+    tenant_id = tenant_user.get("user_id")
+    rent_amount = agreement.get("rent_amount")
+    updates = {"agreement_id": agreement["_id"], "agreement_status": "pending"}
+    # While rent is still unpaid, the agreement's rent becomes the amount the
+    # tenant pays, so the agreement and the payment can't disagree.
+    if tenant_user.get("tenant_status") == "pending_payment":
+        updates["rent_amount"] = float(rent_amount)
+    db.update_collection_item("users", tenant_user.get("_id"), updates)
+    db.update_collection_item("properties", property_item.get("_id") or property_item.get("id"),
+                              {"agreement_id": agreement["_id"], "agreement_status": "pending"})
+    create_notification(
+        tenant_id, "agreement_created",
+        f"A tenancy agreement for '{property_item.get('name')}' is ready. Please review and sign it.",
+        {"agreement_id": agreement["_id"], "property_name": property_item.get("name"), "rent_amount": rent_amount})
+    send_emailjs_notification(
+        tenant_user.get("email"),
+        "Xtopus - Tenancy Agreement Ready for Signing",
+        f"""Hello {tenant_user.get('first_name', 'Tenant')},
+
+A tenancy agreement has been prepared for the property '{property_item.get('name')}'.
+
+Agreement Details:
+- Property: {property_item.get('name')}
+- Rental Period: {agreement.get('start_date')} to {agreement.get('end_date')}
+- Rent: {float(rent_amount):,.0f}
+
+Please sign in to review and sign the agreement.
+
+Regards,
+Xtopus Team
+""")
+    create_notification(
+        current_user.get("user_id"), "agreement_created",
+        f"Agreement for '{property_item.get('name')}' sent to {tenant_id} for signing.",
+        {"agreement_id": agreement["_id"], "property_name": property_item.get("name")})
+
+
 @router.post("/create_agreement")
 async def create_agreement(request: Request):
-    """Create a tenancy agreement/contract"""
+    """Create a tenancy agreement. tenant_id is optional: without it the
+    agreement is saved for the property and a tenant is attached later."""
     try:
         current_user = get_current_user(request)
         if not current_user:
-            return JSONResponse(
-                status_code=401,
-                content={"success": False, "detail": "Not authenticated"}
-            )
-        
-        # Check if user has permission
-        user_category = current_user.get("user_category", "")
-        if user_category not in ["Super Administrator", "Administrator"]:
-            return JSONResponse(
-                status_code=403,
-                content={"success": False, "detail": "Only Administrators can create agreements"}
-            )
-        
+            return JSONResponse(status_code=401, content={"success": False, "detail": "Not authenticated"})
+        if current_user.get("user_category", "") not in ["Super Administrator", "Administrator"]:
+            return JSONResponse(status_code=403, content={"success": False, "detail": "Only Administrators can create agreements"})
+
         body = await request.json()
         property_id = body.get("property_id")
-        tenant_id = body.get("tenant_id")
-        start_date = body.get("start_date")
-        end_date = body.get("end_date")
+        tenant_id = (body.get("tenant_id") or "").strip() or None
+        start_date = body.get("start_date") or None
+        end_date = body.get("end_date") or None
         rent_amount = body.get("rent_amount")
         terms = body.get("terms")
-        
-        # Validate required fields
-        if not all([property_id, tenant_id, start_date, end_date, rent_amount, terms]):
-            return JSONResponse(
-                status_code=400,
-                content={"success": False, "detail": "All fields are required"}
-            )
+        name = (body.get("name") or "").strip()
+
+        if not all([property_id, rent_amount, terms]):
+            return JSONResponse(status_code=400, content={"success": False, "detail": "Property, rent amount and terms are required"})
+        # A tenancy needs its dates; an agreement waiting for a tenant may leave them for later
+        if tenant_id and not (start_date and end_date):
+            return JSONResponse(status_code=400, content={"success": False, "detail": "Start and end dates are required when a tenant is selected"})
+        if (start_date or end_date):
+            s_d, e_d = _date_ok(start_date), _date_ok(end_date)
+            if (start_date and not s_d) or (end_date and not e_d):
+                return JSONResponse(status_code=400, content={"success": False, "detail": "Dates must be valid (YYYY-MM-DD)"})
+            if s_d and e_d and e_d <= s_d:
+                return JSONResponse(status_code=400, content={"success": False, "detail": "End date must be after the start date"})
         try:
             if float(rent_amount) <= 0:
                 raise ValueError
         except (TypeError, ValueError):
-            return JSONResponse(
-                status_code=400,
-                content={"success": False, "detail": "Rent amount must be a positive number"}
-            )
-        
-        # Find property
+            return JSONResponse(status_code=400, content={"success": False, "detail": "Rent amount must be a positive number"})
+
         properties = db.get_collection("properties")
-        property_item = None
-        for p in properties:
-            if p.get("_id") == property_id or p.get("id") == property_id:
-                property_item = p
-                break
-        
+        property_item = next((p for p in properties if p.get("_id") == property_id or p.get("id") == property_id), None)
         if not property_item:
-            return JSONResponse(
-                status_code=404,
-                content={"success": False, "detail": "Property not found"}
-            )
-        
-        # Find tenant
+            return JSONResponse(status_code=404, content={"success": False, "detail": "Property not found"})
+
         users = db.get_collection("users")
-        tenant_user = None
-        for u in users:
-            if u.get("user_id") == tenant_id:
-                tenant_user = u
-                break
-        
-        if not tenant_user:
-            return JSONResponse(
-                status_code=404,
-                content={"success": False, "detail": "Tenant not found"}
-            )
-        
-        # Administrators may only act on properties they manage, and only for
-        # the tenant actually assigned to that property.
+        # Administrators may only act on properties they manage
         if not can_manage_property(current_user, property_item, users):
-            return JSONResponse(
-                status_code=403,
-                content={"success": False, "detail": "You can only manage documents for properties you manage"}
-            )
-        if tenant_user.get("assigned_property_id") != property_id and property_item.get("occupied_by") != tenant_id:
-            return JSONResponse(
-                status_code=400,
-                content={"success": False, "detail": "This tenant is not assigned to the selected property"}
-            )
-        
-        # Create agreement
+            return JSONResponse(status_code=403, content={"success": False, "detail": "You can only manage documents for properties you manage"})
+
+        tenant_user = None
+        if tenant_id:
+            tenant_user = next((u for u in users if u.get("user_id") == tenant_id), None)
+            if not tenant_user:
+                return JSONResponse(status_code=404, content={"success": False, "detail": "Tenant not found"})
+            if not _tenant_assigned_to(tenant_user, property_item, property_id):
+                return JSONResponse(status_code=400, content={"success": False, "detail": "This tenant is not assigned to the selected property"})
+
         agreement_id = new_id("agr")
-        
+        now = datetime.now().isoformat()
         agreement = {
             "_id": agreement_id,
             "id": agreement_id,
+            "name": name or f"Agreement - {property_item.get('name')}",
             "property_id": property_id,
             "property_name": property_item.get("name"),
             "tenant_id": tenant_id,
-            "tenant_name": f"{tenant_user.get('first_name', '')} {tenant_user.get('last_name', '')}".strip() or tenant_id,
-            "tenant_email": tenant_user.get("email"),
+            "tenant_name": (f"{tenant_user.get('first_name', '')} {tenant_user.get('last_name', '')}".strip() or tenant_id) if tenant_user else None,
+            "tenant_email": tenant_user.get("email") if tenant_user else None,
             "start_date": start_date,
             "end_date": end_date,
             "rent_amount": float(rent_amount),
             "terms": terms,
-            "status": "pending",  # pending, signed, approved, active, expired
+            "status": "pending" if tenant_user else "unassigned",  # unassigned, pending, signed, ...
             "signed": False,
             "signed_at": None,
             "created_by": current_user.get("user_id"),
             "created_by_name": f"{current_user.get('first_name', '')} {current_user.get('last_name', '')}".strip() or current_user.get("user_id"),
-            "created_at": datetime.now().isoformat(),
-            "updated_at": datetime.now().isoformat()
+            "created_at": now,
+            "updated_at": now,
         }
-        
-        # Store in database
+
         data = db.get_data()
-        if "agreements" not in data:
-            data["agreements"] = []
-        data["agreements"].append(agreement)
-        success = db.update_data(data)
-        
-        if success:
-            # Update tenant with agreement reference. While rent is still
-            # unpaid, the agreement's rent becomes the amount the tenant pays,
-            # so the agreement and the payment can't disagree.
-            for u in users:
-                if u.get("user_id") == tenant_id:
-                    updates = {"agreement_id": agreement_id, "agreement_status": "pending"}
-                    if u.get("tenant_status") == "pending_payment":
-                        updates["rent_amount"] = float(rent_amount)
-                    db.update_collection_item("users", u.get("_id"), updates)
-                    break
-            
-            # Update property with agreement reference
-            db.update_collection_item("properties", property_item.get("_id") or property_item.get("id"),
-                                      {"agreement_id": agreement_id, "agreement_status": "pending"})
-            
-            # Notify the tenant
-            create_notification(
-                tenant_id,
-                "agreement_created",
-                f"📝 A tenancy agreement for '{property_item.get('name')}' has been created. Please review and sign.",
-                {
-                    "agreement_id": agreement_id,
-                    "property_name": property_item.get("name"),
-                    "rent_amount": rent_amount
-                }
-            )
-            
-            # Send email to tenant
-            email_body = f"""
-Hello {tenant_user.get('first_name', 'Tenant')},
+        data.setdefault("agreements", []).append(agreement)
+        if not db.update_data(data):
+            return JSONResponse(status_code=500, content={"success": False, "detail": "Failed to create agreement"})
 
-A tenancy agreement has been created for the property '{property_item.get('name')}'.
-
-Agreement Details:
-- Property: {property_item.get('name')}
-- Rental Period: {start_date} to {end_date}
-- Monthly Rent: ₦{rent_amount}
-
-Please login to review and sign the agreement.
-
-Regards,
-Xtopus Team
-"""
-            send_emailjs_notification(
-                tenant_user.get("email"),
-                "Xtopus - Tenancy Agreement Ready for Signing",
-                email_body
-            )
-            
-            # Notify the admin
-            create_notification(
-                current_user.get("user_id"),
-                "agreement_created",
-                f"✅ Agreement created for {tenant_id} - '{property_item.get('name')}'",
-                {
-                    "agreement_id": agreement_id,
-                    "property_name": property_item.get("name")
-                }
-            )
-            
-            return JSONResponse({
-                "success": True,
-                "message": "Agreement created successfully",
-                "agreement": agreement
-            })
+        if tenant_user:
+            _link_agreement_to_tenant(agreement, tenant_user, property_item, current_user)
+            message = "Agreement created and sent to the tenant for signing"
         else:
-            return JSONResponse(
-                status_code=500,
-                content={"success": False, "detail": "Failed to create agreement"}
-            )
-            
+            db.update_collection_item("properties", property_item.get("_id") or property_item.get("id"),
+                                      {"agreement_id": agreement_id, "agreement_status": "unassigned"})
+            message = "Agreement saved. Attach a tenant to it from Agreements when the property is let."
+        return JSONResponse({"success": True, "message": message, "agreement": agreement})
+
     except Exception as e:
         logger.error(f"Error creating agreement: {e}")
-        return JSONResponse(
-            status_code=500,
-            content={"success": False, "detail": str(e)}
-        )
+        return JSONResponse(status_code=500, content={"success": False, "detail": str(e)})
+
+
+def _agreement_for_admin(request, agreement_id):
+    """(current_user, data, agreement, property_item, users) or a JSONResponse error."""
+    current_user = get_current_user(request)
+    if not current_user:
+        return JSONResponse(status_code=401, content={"success": False, "detail": "Not authenticated"})
+    if current_user.get("user_category", "") not in ["Super Administrator", "Administrator"]:
+        return JSONResponse(status_code=403, content={"success": False, "detail": "Access denied"})
+    data = db.get_data()
+    agreement = next((a for a in data.get("agreements", []) if agreement_id and agreement_id in (a.get("_id"), a.get("id"))), None)
+    if not agreement:
+        return JSONResponse(status_code=404, content={"success": False, "detail": "Agreement not found"})
+    property_item = next((p for p in data.get("properties", []) if agreement.get("property_id") in (p.get("_id"), p.get("id"))), None)
+    if not property_item:
+        return JSONResponse(status_code=404, content={"success": False, "detail": "The agreement's property no longer exists"})
+    users = data.get("users", [])
+    if not can_manage_property(current_user, property_item, users):
+        return JSONResponse(status_code=403, content={"success": False, "detail": "You can only manage documents for properties you manage"})
+    return current_user, data, agreement, property_item, users
+
+
+@router.get("/eligible_tenants/{agreement_id}")
+async def eligible_tenants(request: Request, agreement_id: str):
+    """Tenants who can be attached to an agreement: those assigned to its property."""
+    try:
+        found = _agreement_for_admin(request, agreement_id)
+        if isinstance(found, JSONResponse):
+            return found
+        _, _, agreement, property_item, users = found
+        pid = agreement.get("property_id")
+        tenants = [{
+            "user_id": u.get("user_id"),
+            "name": f"{u.get('first_name', '')} {u.get('last_name', '')}".strip() or u.get("user_id"),
+            "tenant_status": u.get("tenant_status"),
+            "rental_start_date": u.get("rental_start_date"),
+            "rental_end_date": u.get("rental_end_date"),
+            "has_agreement": bool(u.get("agreement_id")) and u.get("agreement_id") != agreement.get("_id"),
+        } for u in users if u.get("user_category") == "Tenant" and _tenant_assigned_to(u, property_item, pid)]
+        return JSONResponse({"success": True, "tenants": tenants, "property_name": property_item.get("name")})
+    except Exception as e:
+        logger.error(f"Error listing eligible tenants: {e}")
+        return JSONResponse(status_code=500, content={"success": False, "detail": str(e)})
+
+
+@router.post("/attach_tenant")
+async def attach_tenant(request: Request):
+    """Attach a tenant to an agreement that was created without one."""
+    try:
+        body = await request.json()
+        found = _agreement_for_admin(request, body.get("agreement_id"))
+        if isinstance(found, JSONResponse):
+            return found
+        current_user, data, agreement, property_item, users = found
+        if agreement.get("status") != "unassigned" or agreement.get("tenant_id"):
+            return JSONResponse(status_code=400, content={"success": False, "detail": "This agreement already has a tenant"})
+
+        tenant_user = next((u for u in users if u.get("user_id") == body.get("tenant_id")), None)
+        if not tenant_user or tenant_user.get("user_category") != "Tenant":
+            return JSONResponse(status_code=404, content={"success": False, "detail": "Tenant not found"})
+        if not _tenant_assigned_to(tenant_user, property_item, agreement.get("property_id")):
+            return JSONResponse(status_code=400, content={"success": False, "detail": "This tenant is not assigned to the agreement's property"})
+
+        # Dates: the ones given now, else the agreement's, else the tenancy's
+        start_date = body.get("start_date") or agreement.get("start_date") or tenant_user.get("rental_start_date")
+        end_date = body.get("end_date") or agreement.get("end_date") or tenant_user.get("rental_end_date")
+        s_d, e_d = _date_ok(start_date), _date_ok(end_date)
+        if not (s_d and e_d):
+            return JSONResponse(status_code=400, content={"success": False, "detail": "Start and end dates are required"})
+        if e_d <= s_d:
+            return JSONResponse(status_code=400, content={"success": False, "detail": "End date must be after the start date"})
+
+        agreement.update({
+            "tenant_id": tenant_user.get("user_id"),
+            "tenant_name": f"{tenant_user.get('first_name', '')} {tenant_user.get('last_name', '')}".strip() or tenant_user.get("user_id"),
+            "tenant_email": tenant_user.get("email"),
+            "start_date": s_d.isoformat(),
+            "end_date": e_d.isoformat(),
+            "status": "pending",
+            "attached_by": current_user.get("user_id"),
+            "attached_at": datetime.now().isoformat(),
+            "updated_at": datetime.now().isoformat(),
+        })
+        if not db.update_data(data):
+            return JSONResponse(status_code=500, content={"success": False, "detail": "Failed to save the agreement"})
+        _link_agreement_to_tenant(agreement, tenant_user, property_item, current_user)
+        return JSONResponse({"success": True, "message": f"Agreement sent to {agreement['tenant_name']} for signing", "agreement": agreement})
+    except Exception as e:
+        logger.error(f"Error attaching tenant: {e}")
+        return JSONResponse(status_code=500, content={"success": False, "detail": str(e)})
 
 
 # ============================================

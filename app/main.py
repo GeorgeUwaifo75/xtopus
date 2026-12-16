@@ -123,6 +123,10 @@ def _days_until(value):
         return None
 
 
+from regions import COUNTRIES as _COUNTRIES, DEFAULT_COUNTRY as _DEFAULT_COUNTRY
+templates.env.globals["COUNTRIES"] = _COUNTRIES
+templates.env.tests["startingwith"] = lambda value, prefix: str(value).startswith(prefix)
+templates.env.globals["DEFAULT_COUNTRY"] = _DEFAULT_COUNTRY
 templates.env.filters["nicedate"] = _nicedate
 templates.env.filters["naira"] = _naira
 templates.env.filters["days_until"] = _days_until

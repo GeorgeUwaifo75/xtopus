@@ -1559,38 +1559,18 @@ document.getElementById('createPropertyForm')?.addEventListener('submit', functi
     .then(response => response.json())
     .then(data => {
         if (data.success) {
-            let message = '';
-            let propertyId = null;
-            let propertyName = '';
-            
-            if (data.count && data.count > 1) {
-                message = `✅ ${data.message}`;
-                showToast(`✅ ${data.count} properties created successfully!`, 'success');
-                // For multiple properties, use the first one
-                if (data.properties && data.properties.length > 0) {
-                    propertyId = data.properties[0]._id || data.properties[0].id;
-                    propertyName = data.properties[0].name;
-                }
-            } else {
-                message = `✅ ${data.message}`;
-                showToast('✅ Property created successfully!', 'success');
-                propertyId = data.property?._id || data.property?.id;
-                propertyName = data.property?.name || '';
-            }
-            
-            resultDiv.innerHTML = `<div class="alert alert-success">${esc(message)}</div>`;
-            
-            // Reset form
+            const created = (data.properties && data.properties.length) ? data.properties : (data.property ? [data.property] : []);
+            showToast(created.length > 1 ? `${created.length} properties created` : 'Property created', 'success');
+            resultDiv.innerHTML = `<div class="alert alert-success">${esc(data.message)}</div>`;
             document.getElementById('createPropertyForm').reset();
             document.getElementById('propertyPhotoPreview').innerHTML = '';
-            
-            // 👇 NEW: Show agreement creation prompt
-            if (propertyId) {
-                showAgreementPrompt(propertyId, propertyName);
-            } else {
-                // If no property ID, just reload
-                setTimeout(() => location.reload(), 2000);
-            }
+            updatePropertyNamePreview();
+
+            // Offer an agreement for each new property, one after the other
+            const queue = created.map(p => ({ id: p._id || p.id, name: p.name || '', price: Number(p.price) || 0 }))
+                                 .filter(p => p.id);
+            if (queue.length) startAgreementWizard(queue);
+            else setTimeout(() => location.reload(), 2000);
         } else {
             resultDiv.innerHTML = `<div class="alert alert-error">❌ ${esc(data.detail || 'Failed to create property(ies)')}</div>`;
         }
@@ -1606,574 +1586,235 @@ document.getElementById('createPropertyForm')?.addEventListener('submit', functi
 });
 
 // ============================================
-// SHOW AGREEMENT PROMPT AFTER PROPERTY CREATION
+// AGREEMENT STEP AFTER CREATING PROPERTIES
+// One property at a time: each agreement takes that property's name and
+// rent. A tenant is optional; without one the agreement waits in
+// Agreements > All agreements until a tenant is attached.
 // ============================================
-function showAgreementPrompt(propertyId, propertyName) {
-    // Create a modal/prompt for agreement creation
+const _agr = { queue: [], index: 0, created: 0, template: null };
+
+function _agrCurrent() { return _agr.queue[_agr.index]; }
+function _agrRemaining() { return _agr.queue.length - _agr.index - 1; }
+
+function _agrModal(html) {
+    document.getElementById('agreementWizard')?.remove();
     const overlay = document.createElement('div');
-    overlay.id = 'agreementPromptOverlay';
-    overlay.style.cssText = `
-        position: fixed;
-        top: 0;
-        left: 0;
-        width: 100%;
-        height: 100%;
-        background: rgba(0,0,0,0.5);
-        z-index: 99998;
-        display: flex;
-        justify-content: center;
-        align-items: center;
-        backdrop-filter: blur(4px);
-    `;
-    
-    const promptDiv = document.createElement('div');
-    promptDiv.style.cssText = `
-        background: white;
-        padding: 2rem;
-        border-radius: 12px;
-        max-width: 500px;
-        width: 95%;
-        box-shadow: 0 20px 60px rgba(0,0,0,0.3);
-        animation: scaleIn 0.3s ease;
-        position: relative;
-        z-index: 99999;
-    `;
-    
-    promptDiv.innerHTML = `
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
-            <h3 style="margin:0; color:var(--accent);">Create Agreement</h3>
-            <button onclick="closeAgreementPrompt()" 
-                    style="background:var(--danger); color:white; border:none; border-radius:50%; width:30px; height:30px; cursor:pointer; font-size:1.2rem;">×</button>
-        </div>
-        <p style="color:var(--muted); margin-bottom:0.5rem;">
-            Property <strong>"${esc(propertyName)}"</strong> created successfully!
-        </p>
-        <p style="color:var(--muted); margin-bottom:1rem;">
-            Would you like to create an agreement/contract for this property?
-        </p>
-        
-        <div style="display:flex; flex-direction:column; gap:0.75rem;">
-            <button onclick="openAgreementFromTemplate('${escJs(propertyId)}', '${escJs(propertyName)}')" 
-                    class="btn btn-primary" style="background:var(--success); width:100%;">
-                📝 Create Agreement from Template
-            </button>
-            <button onclick="createNewAgreement('${escJs(propertyId)}', '${escJs(propertyName)}')" 
-                    class="btn btn-primary" style="background:var(--accent); width:100%;">
-                ✏️ Create New Agreement
-            </button>
-            <button onclick="closeAgreementPrompt()" 
-                    class="btn btn-secondary" style="width:100%;">
-                Skip (Create Later)
-            </button>
-        </div>
-    `;
-    
-    overlay.appendChild(promptDiv);
+    overlay.id = 'agreementWizard';
+    overlay.className = 'xt-modal-overlay';
+    overlay.innerHTML = `<div class="xt-modal" role="dialog" aria-modal="true" aria-labelledby="agrWizTitle">${html}</div>`;
     document.body.appendChild(overlay);
-    
-    // 👇 FIX: Remove auto-reload - user should control when to close
-    // The closeAgreementPrompt function will handle cleanup without reloading
+    return overlay;
 }
 
-// ============================================
-// CLOSE AGREEMENT PROMPT - FIXED (No auto-reload)
-// ============================================
-function closeAgreementPrompt() {
-    const overlay = document.getElementById('agreementPromptOverlay');
-    if (overlay) overlay.remove();
-    
-    // Close template selection overlay if open
-    const templateOverlay = document.getElementById('templateSelectionOverlay');
-    if (templateOverlay) templateOverlay.remove();
-    
-    // Close agreement form overlay if open
-    const formOverlay = document.getElementById('agreementFormOverlay');
-    if (formOverlay) formOverlay.remove();
-    
-    // 👇 FIX: Do NOT reload the page - let the user continue working
-    // Show a toast notification instead
-    showToast('Property created! You can create an agreement later from the Agreements module.', 'info');
+function _agrStepLabel() {
+    return _agr.queue.length > 1 ? `Property ${_agr.index + 1} of ${_agr.queue.length}` : 'New property';
 }
 
-// ============================================
-// OPEN AGREEMENT FROM TEMPLATE - FIXED
-// ============================================
-async function openAgreementFromTemplate(propertyId, propertyName) {
-    // Close the prompt
-    const overlay = document.getElementById('agreementPromptOverlay');
-    if (overlay) overlay.remove();
-    
-    try {
-        // Fetch available templates
-        const response = await fetch('/api/admin/get_agreement_templates');
-        const data = await response.json();
-        
-        if (data.success && data.templates && data.templates.length > 0) {
-            // Show template selection
-            showTemplateSelection(propertyId, propertyName, data.templates);
-        } else {
-            // No templates available, create new
-            showToast('No existing agreement templates found. Creating a new agreement...', 'info');
-            setTimeout(() => {
-                createNewAgreement(propertyId, propertyName);
-            }, 1000);
-        }
-    } catch (error) {
-        console.error('Error loading templates:', error);
-        showToast('Error loading templates. Creating a new agreement...', 'error');
-        setTimeout(() => {
-            createNewAgreement(propertyId, propertyName);
-        }, 1000);
-    }
+function _naira(n) { return '₦' + Number(n || 0).toLocaleString('en-NG'); }
+
+function startAgreementWizard(queue) {
+    _agr.queue = queue; _agr.index = 0; _agr.created = 0; _agr.template = null;
+    showAgreementPrompt();
 }
 
-// ============================================
-// SHOW TEMPLATE SELECTION - FIXED (No auto-reload)
-// ============================================
-function showTemplateSelection(propertyId, propertyName, templates) {
-    const overlay = document.createElement('div');
-    overlay.id = 'templateSelectionOverlay';
-    overlay.style.cssText = `
-        position: fixed;
-        top: 0;
-        left: 0;
-        width: 100%;
-        height: 100%;
-        background: rgba(0,0,0,0.5);
-        z-index: 99998;
-        display: flex;
-        justify-content: center;
-        align-items: center;
-        backdrop-filter: blur(4px);
-    `;
-    
-    let templatesHtml = templates.map(t => `
-        <div style="border:1px solid var(--border); padding:0.75rem 1rem; border-radius:6px; cursor:pointer; transition:background 0.2s;"
-             onmouseover="this.style.background='var(--accent-tint)'"
-             onmouseout="this.style.background='white'"
-             onclick="selectTemplateAndCreateAgreement('${escJs(propertyId)}', '${escJs(propertyName)}', '${escJs(t.id)}')">
-            <div style="display:flex; justify-content:space-between; align-items:center;">
-                <div>
-                    <strong style="color:var(--accent);">${esc(t.name || 'Template')}</strong>
-                    <div style="font-size:0.85rem; color:var(--muted); margin-top:0.1rem;">
-                        Property: ${esc(t.property_name || 'N/A')} | Rent: ₦${esc(t.rent_amount || 0)}
-                    </div>
-                </div>
-                <span style="color:var(--success); font-size:0.8rem;">${esc(new Date(t.created_at).toLocaleDateString())}</span>
+function showAgreementPrompt() {
+    const p = _agrCurrent();
+    if (!p) return finishAgreementWizard();
+    _agrModal(`
+        <p class="muted" style="margin:0;">${esc(_agrStepLabel())}</p>
+        <h3 id="agrWizTitle" style="margin:0.25rem 0 0.5rem;">Create an agreement for “${esc(p.name)}”?</h3>
+        <p class="muted">Rent ${esc(_naira(p.price))}. The agreement takes this property's name and rent. You can leave the tenant empty and attach one later.</p>
+        <div class="stack" style="margin-top:1rem;">
+            <button type="button" class="btn btn-primary btn-block" onclick="openAgreementFromTemplate()">Use an existing agreement as a template</button>
+            <button type="button" class="btn btn-secondary btn-block" onclick="createNewAgreement()">Start a new agreement</button>
+            <div class="row" style="gap:0.5rem;">
+                <button type="button" class="btn btn-ghost" style="flex:1;" onclick="skipAgreement()">Skip this property</button>
+                ${_agrRemaining() > 0 ? `<button type="button" class="btn btn-ghost" style="flex:1;" onclick="finishAgreementWizard()">Skip all ${_agr.queue.length - _agr.index}</button>` : ''}
             </div>
-        </div>
-    `).join('');
-    
-    const selectionDiv = document.createElement('div');
-    selectionDiv.style.cssText = `
-        background: white;
-        padding: 2rem;
-        border-radius: 12px;
-        max-width: 600px;
-        width: 95%;
-        max-height: 80vh;
-        overflow-y: auto;
-        box-shadow: 0 20px 60px rgba(0,0,0,0.3);
-        animation: scaleIn 0.3s ease;
-        position: relative;
-        z-index: 99999;
-    `;
-    
-    selectionDiv.innerHTML = `
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
-            <h3 style="margin:0; color:var(--accent);">Select Agreement Template</h3>
-            <button onclick="closeTemplateSelection()" 
-                    style="background:var(--danger); color:white; border:none; border-radius:50%; width:30px; height:30px; cursor:pointer; font-size:1.2rem;">×</button>
-        </div>
-        <p style="color:var(--muted); margin-bottom:1rem;">
-            Select an existing agreement to use as a template for <strong>"${esc(propertyName)}"</strong>
-        </p>
-        
-        <div style="display:flex; flex-direction:column; gap:0.5rem; margin-bottom:1rem;">
-            ${templatesHtml}
-        </div>
-        
-        <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
-            <button onclick="createNewAgreement('${escJs(propertyId)}', '${escJs(propertyName)}')" 
-                    class="btn btn-primary" style="background:var(--accent); flex:1;">
-                ✏️ Create New Instead
-            </button>
-            <button onclick="closeTemplateSelection()" 
-                    class="btn btn-secondary">
-                Cancel
-            </button>
-        </div>
-    `;
-    
-    overlay.appendChild(selectionDiv);
-    document.body.appendChild(overlay);
+        </div>`);
 }
 
-// ============================================
-// CLOSE TEMPLATE SELECTION
-// ============================================
-function closeTemplateSelection() {
-    const overlay = document.getElementById('templateSelectionOverlay');
-    if (overlay) overlay.remove();
-    // Show the prompt again if user wants to go back
-    // But don't auto-reload
+function skipAgreement() { _agr.index++; showAgreementPrompt(); }
+
+function finishAgreementWizard() {
+    document.getElementById('agreementWizard')?.remove();
+    const msg = _agr.created ? `${_agr.created} agreement${_agr.created === 1 ? '' : 's'} saved.` : 'You can create agreements later under Agreements.';
+    showToast(msg, 'success');
+    setTimeout(() => location.reload(), 1500);
 }
 
-// ============================================
-// SELECT TEMPLATE AND CREATE AGREEMENT
-// ============================================
-async function selectTemplateAndCreateAgreement(propertyId, propertyName, templateId) {
-    // Close the template selection overlay
-    document.getElementById('templateSelectionOverlay')?.remove();
-    
-    showToast('⏳ Loading template...', 'info');
-    
+// kept for older callers
+function closeAgreementPrompt() { finishAgreementWizard(); }
+
+async function openAgreementFromTemplate() {
     try {
-        const response = await fetch(`/api/admin/get_agreement_template/${templateId}`);
-        const data = await response.json();
-        
-        if (data.success && data.template) {
-            const template = data.template;
-            // Open agreement form with template data
-            showAgreementForm(propertyId, propertyName, template);
-        } else {
-            showToast('❌ Failed to load template. Creating new agreement...', 'error');
-            setTimeout(() => {
-                createNewAgreement(propertyId, propertyName);
-            }, 1000);
+        const data = await fetch('/api/admin/get_agreement_templates').then(r => r.json());
+        const templates = (data.success && data.templates) || [];
+        if (!templates.length) {
+            showToast('No earlier agreements to copy yet; starting a new one.', 'info');
+            return createNewAgreement();
         }
-    } catch (error) {
-        console.error('Error loading template:', error);
-        showToast('❌ Error loading template. Creating new agreement...', 'error');
-        setTimeout(() => {
-            createNewAgreement(propertyId, propertyName);
-        }, 1000);
-    }
-}
-
-
-// ============================================
-// SHOW AGREEMENT FORM (with template data) - FIXED TENANT FILTER
-// ============================================
-function showAgreementForm(propertyId, propertyName, template = null) {
-    // Close any existing overlays
-    document.getElementById('templateSelectionOverlay')?.remove();
-    document.getElementById('agreementPromptOverlay')?.remove();
-    
-    // Get tenants for dropdown - FIXED to include pending_payment, pending_agreement and active tenants
-    fetch('/api/admin/get_users')
-        .then(response => response.json())
-        .then(data => {
-            // 👇 FIX: Include 'active', 'pending_payment', and 'pending_agreement' tenants
-            const tenants = data.users?.filter(u => 
-                u.user_category === 'Tenant' && 
-                (u.tenant_status === 'active' || u.tenant_status === 'pending_payment' || u.tenant_status === 'pending_agreement')
-            ) || [];
-            
-            const overlay = document.createElement('div');
-            overlay.id = 'agreementFormOverlay';
-            overlay.style.cssText = `
-                position: fixed;
-                top: 0;
-                left: 0;
-                width: 100%;
-                height: 100%;
-                background: rgba(0,0,0,0.5);
-                z-index: 99998;
-                display: flex;
-                justify-content: center;
-                align-items: center;
-                backdrop-filter: blur(4px);
-            `;
-            
-            const formDiv = document.createElement('div');
-            formDiv.style.cssText = `
-                background: white;
-                padding: 2rem;
-                border-radius: 12px;
-                max-width: 600px;
-                width: 95%;
-                max-height: 90vh;
-                overflow-y: auto;
-                box-shadow: 0 20px 60px rgba(0,0,0,0.3);
-                animation: scaleIn 0.3s ease;
-                position: relative;
-                z-index: 99999;
-            `;
-            
-            // Generate tenant options with better display
-            let tenantOptions = '<option value="">-- Select Tenant --</option>';
-            if (tenants.length > 0) {
-                tenants.forEach(t => {
-                    const name = `${t.first_name || ''} ${t.last_name || ''}`.trim() || t.user_id;
-                    const statusLabel = t.tenant_status === 'active' ? '✅ Active' : t.tenant_status === 'pending_agreement' ? '📝 Awaiting Signature' : '⏳ Payment Pending';
-                    tenantOptions += `
-                        <option value="${esc(t.user_id)}">${esc(t.user_id)} - ${esc(name)} (${esc(t.email || 'No email')}) ${esc(statusLabel)}</option>
-                    `;
-                });
-            } else {
-                tenantOptions += `<option value="">No tenants available</option>`;
-            }
-            
-            const templateData = template || {};
-            
-            // Properly format dates from template
-            let startDate = templateData.start_date || '';
-            let endDate = templateData.end_date || '';
-            
-            // If dates exist but are not in YYYY-MM-DD format, try to format them
-            if (startDate && !startDate.match(/^\d{4}-\d{2}-\d{2}$/)) {
-                try {
-                    const d = new Date(startDate);
-                    if (!isNaN(d.getTime())) {
-                        startDate = d.toISOString().split('T')[0];
-                    }
-                } catch (e) {
-                    startDate = '';
-                }
-            }
-            
-            if (endDate && !endDate.match(/^\d{4}-\d{2}-\d{2}$/)) {
-                try {
-                    const d = new Date(endDate);
-                    if (!isNaN(d.getTime())) {
-                        endDate = d.toISOString().split('T')[0];
-                    }
-                } catch (e) {
-                    endDate = '';
-                }
-            }
-            
-            // If no dates from template, set defaults
-            if (!startDate) {
-                const today = new Date();
-                startDate = today.toISOString().split('T')[0];
-            }
-            if (!endDate) {
-                const oneYearLater = new Date();
-                oneYearLater.setFullYear(oneYearLater.getFullYear() + 1);
-                endDate = oneYearLater.toISOString().split('T')[0];
-            }
-            
-            formDiv.innerHTML = `
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
-                    <h3 style="margin:0; color:var(--accent);">Create Agreement</h3>
-                    <button onclick="document.getElementById('agreementFormOverlay').remove()" 
-                            style="background:var(--danger); color:white; border:none; border-radius:50%; width:30px; height:30px; cursor:pointer; font-size:1.2rem;">×</button>
-                </div>
-                <p style="color:var(--muted); margin-bottom:1rem;">
-                    Create an agreement/contract for <strong>"${esc(propertyName)}"</strong>
-                    ${template ? '<span style="color:var(--success);"> (Template loaded)</span>' : ''}
-                </p>
-                
-                <form id="agreementForm" style="display:flex; flex-direction:column; gap:0.75rem;">
-                    <input type="hidden" id="agreementPropertyId" value="${esc(propertyId)}">
-                    <input type="hidden" id="agreementPropertyName" value="${esc(propertyName)}">
-                    
-                    <div>
-                        <label style="display:block; margin-bottom:0.25rem; font-weight:500;">Agreement Name</label>
-                        <input type="text" id="agreementName" class="form-control" 
-                               value="${templateData.name || `Agreement - ${esc(propertyName)}`}" required>
-                    </div>
-                    
-                    <div>
-                        <label style="display:block; margin-bottom:0.25rem; font-weight:500;">Select Tenant</label>
-                        <select id="agreementTenantId" class="form-control" required>
-                            ${tenantOptions}
-                        </select>
-                        ${tenants.length === 0 ? '<small style="color:var(--warning);">⚠️ No active tenants found. Please create a tenant first.</small>' : ''}
-                    </div>
-                    
-                    <div style="display:grid; grid-template-columns: 1fr 1fr; gap:0.75rem;">
-                        <div>
-                            <label style="display:block; margin-bottom:0.25rem; font-weight:500;">Start Date</label>
-                            <input type="date" id="agreementStartDate" class="form-control" 
-                                   value="${esc(startDate)}" required>
-                        </div>
-                        <div>
-                            <label style="display:block; margin-bottom:0.25rem; font-weight:500;">End Date</label>
-                            <input type="date" id="agreementEndDate" class="form-control" 
-                                   value="${esc(endDate)}" required>
-                        </div>
-                    </div>
-                    
-                    <div>
-                        <label style="display:block; margin-bottom:0.25rem; font-weight:500;">Rent Amount (₦)</label>
-                        <input type="number" id="agreementRentAmount" class="form-control" 
-                               value="${esc(templateData.rent_amount || 0)}" required>
-                    </div>
-                    
-                    <div>
-                        <label style="display:block; margin-bottom:0.25rem; font-weight:500;">Terms & Conditions</label>
-                        <textarea id="agreementTerms" class="form-control" rows="4" required>${esc(templateData.terms || 'Standard tenancy terms apply. Tenant agrees to pay rent on time and maintain the property.')}</textarea>
-                    </div>
-                    
-                    <div style="display:flex; gap:0.5rem; margin-top:0.5rem;">
-                        <button type="submit" class="btn btn-primary" style="background:var(--success); flex:1;">
-                            📄 Create Agreement
-                        </button>
-                        <button type="button" onclick="document.getElementById('agreementFormOverlay').remove()" 
-                                class="btn btn-secondary">
-                            Cancel
-                        </button>
-                    </div>
-                </form>
-                <div id="agreementFormResult" style="margin-top:0.75rem;"></div>
-            `;
-            
-            overlay.appendChild(formDiv);
-            document.body.appendChild(overlay);
-            
-            // Handle form submission
-            document.getElementById('agreementForm').addEventListener('submit', function(e) {
-                e.preventDefault();
-                submitAgreementForm();
-            });
-        })
-        .catch(error => {
-            console.error('Error loading tenants:', error);
-            showToast('❌ Error loading tenants for agreement', 'error');
-        });
-}
-
-// ============================================
-// SUBMIT AGREEMENT FORM - FIXED VALIDATION
-// ============================================
-async function submitAgreementForm() {
-    const submitButton = document.querySelector('#agreementForm button[type="submit"]');
-    const resultDiv = document.getElementById('agreementFormResult');
-    
-    const startDateInput = document.getElementById('agreementStartDate');
-    const endDateInput = document.getElementById('agreementEndDate');
-    const tenantSelect = document.getElementById('agreementTenantId');
-    
-    const data = {
-        property_id: document.getElementById('agreementPropertyId').value,
-        property_name: document.getElementById('agreementPropertyName').value,
-        tenant_id: tenantSelect.value,
-        name: document.getElementById('agreementName').value,
-        start_date: startDateInput.value,
-        end_date: endDateInput.value,
-        rent_amount: parseFloat(document.getElementById('agreementRentAmount').value) || 0,
-        terms: document.getElementById('agreementTerms').value
-    };
-    
-    // Validate
-    if (!data.tenant_id) {
-        resultDiv.innerHTML = `<div class="alert alert-error">❌ Please select a tenant.</div>`;
-        tenantSelect.focus();
-        return;
-    }
-    
-    if (!data.start_date || !data.end_date) {
-        resultDiv.innerHTML = `<div class="alert alert-error">❌ Please select both start and end dates.</div>`;
-        if (!data.start_date) startDateInput.focus();
-        else endDateInput.focus();
-        return;
-    }
-    
-    // Better date validation
-    try {
-        const start = new Date(data.start_date);
-        const end = new Date(data.end_date);
-        
-        if (isNaN(start.getTime()) || isNaN(end.getTime())) {
-            resultDiv.innerHTML = `<div class="alert alert-error">❌ Invalid date format. Please select valid dates.</div>`;
-            return;
-        }
-        
-        if (end <= start) {
-            resultDiv.innerHTML = `<div class="alert alert-error">❌ End date must be after start date.</div>`;
-            endDateInput.focus();
-            return;
-        }
+        const p = _agrCurrent();
+        _agrModal(`
+            <p class="muted" style="margin:0;">${esc(_agrStepLabel())}</p>
+            <h3 id="agrWizTitle" style="margin:0.25rem 0 0.5rem;">Choose a template for “${esc(p.name)}”</h3>
+            <p class="muted">Its terms and rental period are copied. The name and rent come from this property.</p>
+            <div class="stack" style="margin:1rem 0;">
+                ${templates.map(t => `
+                    <button type="button" class="quick-action" style="justify-content:space-between; text-align:left;" onclick="selectTemplateAndCreateAgreement('${escJs(t.id)}')">
+                        <span><strong>${esc(t.name || 'Agreement')}</strong><br><small class="muted">${esc(t.property_name || '')} · ${esc(_naira(t.rent_amount))}</small></span>
+                        <small class="muted">${esc(new Date(t.created_at).toLocaleDateString('en-NG'))}</small>
+                    </button>`).join('')}
+            </div>
+            <div class="row" style="gap:0.5rem;">
+                <button type="button" class="btn btn-secondary" onclick="createNewAgreement()">Start a new one instead</button>
+                <button type="button" class="btn btn-ghost" onclick="showAgreementPrompt()">Back</button>
+            </div>`);
     } catch (e) {
-        resultDiv.innerHTML = `<div class="alert alert-error">❌ Invalid date format. Please select valid dates.</div>`;
-        return;
-    }
-    
-    if (data.rent_amount <= 0) {
-        resultDiv.innerHTML = `<div class="alert alert-error">❌ Rent amount must be greater than 0.</div>`;
-        document.getElementById('agreementRentAmount').focus();
-        return;
-    }
-    
-    if (submitButton) {
-        showButtonSpinner(submitButton);
-    }
-    resultDiv.innerHTML = '<div style="color:var(--accent);">⏳ Creating agreement...</div>';
-    
-    try {
-        const response = await fetch('/api/agreements/create_agreement', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(data)
-        });
-        const result = await response.json();
-        
-        if (result.success) {
-            resultDiv.innerHTML = `
-                <div class="alert alert-success">✅ ${esc(result.message)}</div>
-                <p style="margin-top:0.5rem; color:var(--success);">🎉 Agreement created successfully!</p>
-            `;
-            showToast('✅ Agreement created successfully!', 'success');
-            
-            // Close the form and show success
-            setTimeout(() => {
-                // Remove all overlays
-                const formOverlay = document.getElementById('agreementFormOverlay');
-                if (formOverlay) formOverlay.remove();
-                
-                const templateOverlay = document.getElementById('templateSelectionOverlay');
-                if (templateOverlay) templateOverlay.remove();
-                
-                const promptOverlay = document.getElementById('agreementPromptOverlay');
-                if (promptOverlay) promptOverlay.remove();
-                
-                // Update the property list or show a success message in the result area
-                const resultDiv = document.getElementById('createPropertyResult');
-                if (resultDiv) {
-                    resultDiv.innerHTML += `
-                        <div style="margin-top:1rem; padding:1rem; background:var(--success-tint); border-radius:8px; border-left:4px solid var(--success);">
-                            <strong style="color:var(--success-ink);">✅ Agreement created successfully!</strong>
-                            <p style="color:var(--success-ink); margin-top:0.25rem;">The tenant has been notified to review and sign the agreement.</p>
-                        </div>
-                    `;
-                }
-                
-                // Refresh the page after a longer delay
-                setTimeout(() => {
-                    location.reload();
-                }, 3000);
-            }, 1500);
-        } else {
-            resultDiv.innerHTML = `
-                <div class="alert alert-error">❌ ${esc(result.detail || 'Failed to create agreement')}</div>
-            `;
-        }
-    } catch (error) {
-        resultDiv.innerHTML = `
-            <div class="alert alert-error">❌ Error: ${esc(error.message)}</div>
-        `;
-    } finally {
-        if (submitButton) {
-            hideButtonSpinner(submitButton);
-        }
+        showToast('Could not load templates; starting a new agreement.', 'error');
+        createNewAgreement();
     }
 }
 
-// ============================================
-// CREATE NEW AGREEMENT (without template) - FIXED
-// ============================================
-function createNewAgreement(propertyId, propertyName) {
-    // Close the prompt first
-    const overlay = document.getElementById('agreementPromptOverlay');
-    if (overlay) overlay.remove();
-    
-    // Show agreement form without template data
-    setTimeout(() => {
-        showAgreementForm(propertyId, propertyName, null);
-    }, 300);
+async function selectTemplateAndCreateAgreement(templateId) {
+    try {
+        const data = await fetch(`/api/admin/get_agreement_template/${encodeURIComponent(templateId)}`).then(r => r.json());
+        _agr.template = (data.success && data.template) || null;
+    } catch (e) {
+        _agr.template = null;
+    }
+    showAgreementForm(_agr.template);
+}
+
+function createNewAgreement() { _agr.template = _agr.template || null; showAgreementForm(_agr.template); }
+
+function _isoDay(v) {
+    if (!v) return '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return v;
+    const d = new Date(v);
+    return isNaN(d) ? '' : d.toISOString().slice(0, 10);
+}
+
+async function showAgreementForm(template) {
+    const p = _agrCurrent();
+    if (!p) return finishAgreementWizard();
+    const t = template || {};
+    // Tenants already assigned to this property (a brand-new property has none)
+    let tenants = [];
+    try {
+        const data = await fetch('/api/admin/get_users').then(r => r.json());
+        tenants = (data.users || []).filter(u => u.user_category === 'Tenant' && u.assigned_property_id === p.id);
+    } catch (e) { /* no tenants listed; the agreement can still be saved */ }
+    const remaining = _agrRemaining();
+    _agrModal(`
+        <p class="muted" style="margin:0;">${esc(_agrStepLabel())}${t.name ? ' · template: ' + esc(t.name) : ''}</p>
+        <h3 id="agrWizTitle" style="margin:0.25rem 0 1rem;">Agreement for “${esc(p.name)}”</h3>
+        <form id="wizAgreementForm" class="stack" novalidate>
+            <div><label for="wizName">Agreement name</label>
+                <input id="wizName" class="form-control" value="${esc('Agreement - ' + p.name)}" required></div>
+            <div><label for="wizTenant">Tenant</label>
+                <select id="wizTenant" class="form-control" onchange="document.getElementById('wizDatesNote').hidden = !this.value">
+                    <option value="">No tenant yet (attach one later)</option>
+                    ${tenants.map(u => `<option value="${esc(u.user_id)}">${esc(((u.first_name || '') + ' ' + (u.last_name || '')).trim() || u.user_id)} (${esc(u.user_id)})</option>`).join('')}
+                </select></div>
+            <div class="row" style="gap:0.75rem;">
+                <div style="flex:1; min-width:140px;"><label for="wizStart">Start date</label><input type="date" id="wizStart" class="form-control" value="${esc(_isoDay(t.start_date))}"></div>
+                <div style="flex:1; min-width:140px;"><label for="wizEnd">End date</label><input type="date" id="wizEnd" class="form-control" value="${esc(_isoDay(t.end_date))}"></div>
+            </div>
+            <small class="muted" id="wizDatesNote" hidden>Dates are required when a tenant is selected.</small>
+            <div><label for="wizRent">Rent (from the property)</label>
+                <input type="number" id="wizRent" class="form-control" min="1" value="${esc(p.price || t.rent_amount || '')}" required></div>
+            <div><label for="wizTerms">Terms and conditions</label>
+                <textarea id="wizTerms" class="form-control" rows="4" required>${esc(t.terms || 'Standard tenancy terms apply. Tenant agrees to pay rent on time and maintain the property.')}</textarea></div>
+            <div id="wizResult"></div>
+            <div class="row" style="gap:0.5rem;">
+                <button type="submit" class="btn btn-primary" style="flex:1;">Save agreement${remaining ? ' and continue' : ''}</button>
+                <button type="button" class="btn btn-ghost" onclick="skipAgreement()">Skip</button>
+            </div>
+            ${remaining ? `<button type="button" class="btn btn-secondary btn-block" id="wizApplyAll" onclick="saveAgreementsForAll()">Save this and the other ${remaining} with the same terms and dates</button>
+            <small class="muted">Each agreement still takes its own property's name and rent, with no tenant yet.</small>` : ''}
+        </form>`);
+    document.getElementById('wizAgreementForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        submitAgreementForm();
+    });
+}
+
+function _wizValues() {
+    return {
+        name: document.getElementById('wizName').value.trim(),
+        tenant_id: document.getElementById('wizTenant').value,
+        start_date: document.getElementById('wizStart').value,
+        end_date: document.getElementById('wizEnd').value,
+        rent_amount: parseFloat(document.getElementById('wizRent').value) || 0,
+        terms: document.getElementById('wizTerms').value.trim(),
+    };
+}
+
+function _wizCheck(v) {
+    if (!v.terms) return 'Please enter the terms.';
+    if (v.rent_amount <= 0) return 'Rent must be more than 0.';
+    if (v.tenant_id && !(v.start_date && v.end_date)) return 'Choose start and end dates for the tenant.';
+    if (v.start_date && v.end_date && v.end_date <= v.start_date) return 'The end date must be after the start date.';
+    return '';
+}
+
+async function _postAgreement(propertyId, v) {
+    const body = { property_id: propertyId, name: v.name, rent_amount: v.rent_amount, terms: v.terms };
+    if (v.tenant_id) body.tenant_id = v.tenant_id;
+    if (v.start_date) body.start_date = v.start_date;
+    if (v.end_date) body.end_date = v.end_date;
+    const res = await fetch('/api/agreements/create_agreement', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+    });
+    const data = await res.json();
+    if (!data.success) throw new Error(data.detail || 'Could not save the agreement');
+    return data;
+}
+
+async function submitAgreementForm() {
+    const out = document.getElementById('wizResult');
+    const button = document.querySelector('#wizAgreementForm button[type="submit"]');
+    const v = _wizValues();
+    const problem = _wizCheck(v);
+    if (problem) { out.innerHTML = `<div class="alert alert-warning">${esc(problem)}</div>`; return; }
+    if (button) showButtonSpinner(button);
+    try {
+        await _postAgreement(_agrCurrent().id, v);
+        _agr.created++;
+        showToast(v.tenant_id ? 'Agreement sent to the tenant for signing' : 'Agreement saved; attach a tenant later', 'success');
+        _agr.index++;
+        if (_agrCurrent()) showAgreementPrompt(); else finishAgreementWizard();
+    } catch (e) {
+        out.innerHTML = `<div class="alert alert-danger">${esc(e.message)}</div>`;
+    } finally {
+        if (button) hideButtonSpinner(button);
+    }
+}
+
+async function saveAgreementsForAll() {
+    const out = document.getElementById('wizResult');
+    const base = _wizValues();
+    const problem = _wizCheck(base);
+    if (problem) { out.innerHTML = `<div class="alert alert-warning">${esc(problem)}</div>`; return; }
+    const button = document.getElementById('wizApplyAll');
+    if (button) showButtonSpinner(button);
+    const failed = [];
+    for (let i = _agr.index; i < _agr.queue.length; i++) {
+        const p = _agr.queue[i];
+        // The first one is exactly what is on screen; the rest take their own name and rent, with no tenant
+        const v = i === _agr.index ? base : { ...base, tenant_id: '', name: 'Agreement - ' + p.name, rent_amount: p.price || base.rent_amount };
+        out.innerHTML = `<p class="muted"><span class="spinner-mini"></span> Saving ${i - _agr.index + 1} of ${_agr.queue.length - _agr.index}: ${esc(p.name)}</p>`;
+        try { await _postAgreement(p.id, v); _agr.created++; }
+        catch (e) { failed.push(`${p.name}: ${e.message}`); }
+    }
+    if (button) hideButtonSpinner(button);
+    if (failed.length) {
+        out.innerHTML = `<div class="alert alert-danger">Some agreements were not saved:<br>${failed.map(esc).join('<br>')}</div>
+            <button type="button" class="btn btn-secondary" style="margin-top:0.5rem;" onclick="finishAgreementWizard()">Close</button>`;
+        return;
+    }
+    finishAgreementWizard();
 }
 
 // ============================================
@@ -2389,6 +2030,11 @@ document.getElementById('createAgreementForm')?.addEventListener('submit', funct
         rent_amount: document.getElementById('agreementRentAmount').value,
         terms: document.getElementById('agreementTerms').value
     };
+    if (data.tenant_id && !(data.start_date && data.end_date)) {
+        resultDiv.innerHTML = '<div class="alert alert-warning">Choose start and end dates for the tenant.</div>';
+        return;
+    }
+    ['tenant_id', 'start_date', 'end_date'].forEach(k => { if (!data[k]) delete data[k]; });
     
     if (submitButton) {
         showButtonSpinner(submitButton);
@@ -3130,7 +2776,18 @@ async function editBuilding(buildingId) {
                     <input type="text" name="name" value="${esc(building.name || '')}" placeholder="Building Name" class="form-control" required style="margin-bottom:0.5rem;">
                     <textarea name="description" placeholder="Description" class="form-control" required style="margin-bottom:0.5rem;">${esc(building.description || '')}</textarea>
                     <input type="text" name="address" value="${esc(building.address || '')}" placeholder="Address" class="form-control" required style="margin-bottom:0.5rem;">
-                    <input type="text" name="state" value="${esc(building.state || '')}" placeholder="State" class="form-control" required style="margin-bottom:0.5rem;">
+                    <div class="row" style="gap:0.5rem; margin-bottom:0.5rem;">
+                        <div style="flex:1; min-width:150px;">
+                            <label for="editBuildingCountry">Country</label>
+                            <select name="country" id="editBuildingCountry" class="form-control" required data-region-target="editBuildingState">
+                                ${regionCountryOptions(building.country)}
+                            </select>
+                        </div>
+                        <div style="flex:1; min-width:150px;">
+                            <label for="editBuildingState" id="editBuildingStateLabel">State</label>
+                            <select name="state" id="editBuildingState" class="form-control" required data-region-label="editBuildingStateLabel"></select>
+                        </div>
+                    </div>
                     <input type="text" name="unit_type" value="${esc(building.unit_type || '')}" placeholder="Unit Type" class="form-control" required style="margin-bottom:0.5rem;">
                     <input type="number" name="number_of_units" value="${esc(building.number_of_units || '')}" placeholder="Number of Units" class="form-control" required style="margin-bottom:0.5rem;">
                     <input type="text" name="category" value="${esc(building.category || '')}" placeholder="Category" class="form-control" required style="margin-bottom:0.5rem;">
@@ -3157,6 +2814,7 @@ async function editBuilding(buildingId) {
             `;
             
             document.body.appendChild(editForm);
+            fillRegionSelect(document.getElementById('editBuildingCountry'), building.state);
             
             // Add overlay
             const overlay = document.createElement('div');
@@ -3467,4 +3125,147 @@ async function runAppReset() {
         out.innerHTML = `<div class="alert alert-danger">${esc(e.message)}</div>`;
         button.disabled = false;
     }
+}
+
+
+// ============================================
+// COUNTRY -> STATE / REGION / COUNTY / PROVINCE DROPDOWNS
+// (the lists come from regions.py on the server, as window.XT_REGIONS)
+// ============================================
+function regionCountryOptions(selected) {
+    const countries = Object.keys(window.XT_REGIONS || {});
+    const current = countries.includes(selected) ? selected : (window.XT_DEFAULT_COUNTRY || countries[0]);
+    return countries.map(c => `<option value="${esc(c)}"${c === current ? ' selected' : ''}>${esc(c)}</option>`).join('');
+}
+
+function _matchRegion(regions, value) {
+    if (!value) return '';
+    let v = String(value).trim().toLowerCase().replace(/\s+state$/, '');
+    if (['fct', 'abuja', 'federal capital territory'].includes(v)) v = 'federal capital territory (abuja)';
+    return regions.find(r => r.toLowerCase() === v) || '';
+}
+
+function fillRegionSelect(countrySelect, selectedRegion) {
+    if (!countrySelect || !window.XT_REGIONS) return;
+    const target = document.getElementById(countrySelect.dataset.regionTarget);
+    const info = window.XT_REGIONS[countrySelect.value];
+    if (!target || !info) return;
+    const label = document.getElementById(target.dataset.regionLabel);
+    if (label) label.textContent = info.division;
+    const keep = _matchRegion(info.regions, selectedRegion !== undefined ? selectedRegion : target.value);
+    target.innerHTML = `<option value="">Select ${esc(info.division.toLowerCase())}</option>` +
+        info.regions.map(r => `<option value="${esc(r)}"${r === keep ? ' selected' : ''}>${esc(r)}</option>`).join('');
+}
+
+document.addEventListener('change', function (e) {
+    if (e.target.matches && e.target.matches('select[data-region-target]')) fillRegionSelect(e.target, '');
+});
+
+
+// ============================================
+// AGREEMENTS MODULE: rent from the chosen property, list, attach a tenant
+// ============================================
+function agreementPropertyChosen(select) {
+    const price = select.selectedOptions[0] && select.selectedOptions[0].dataset.price;
+    const rent = document.getElementById('agreementRentAmount');
+    if (price && rent) rent.value = Math.round(Number(price));
+}
+
+const AGREEMENT_STATUS = {
+    unassigned: ['No tenant yet', 'badge-accent'],
+    pending: ['Awaiting signature', 'badge-warning'],
+    signed: ['Signed', 'badge-success'],
+    active: ['Active', 'badge-success'],
+    expired: ['Expired', 'badge-danger'],
+};
+
+async function loadAgreementsList() {
+    const box = document.getElementById('agreementsListContainer');
+    if (!box) return;
+    box.innerHTML = '<p class="muted"><span class="spinner-mini"></span> Loading…</p>';
+    try {
+        const data = await fetch('/api/agreements/get_all_agreements').then(r => r.json());
+        const list = ((data.success && data.agreements) || []).slice().sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
+        if (!list.length) { box.innerHTML = '<p class="muted">No agreements yet.</p>'; return; }
+        box.innerHTML = `<div style="overflow-x:auto;"><table class="table"><thead><tr>
+            <th>Agreement</th><th>Property</th><th>Tenant</th><th>Rent</th><th>Period</th><th>Status</th><th></th></tr></thead><tbody>` +
+            list.map(a => {
+                const [label, cls] = AGREEMENT_STATUS[a.status] || [a.status || '—', 'badge-accent'];
+                const period = a.start_date ? `${esc(_isoDay(a.start_date))} – ${esc(_isoDay(a.end_date))}` : '<span class="muted">not set</span>';
+                const action = a.status === 'unassigned'
+                    ? `<button type="button" class="btn btn-primary btn-sm" onclick="openAttachTenant('${escJs(a._id || a.id)}')">Attach tenant</button>` : '';
+                return `<tr><td>${esc(a.name || 'Agreement')}</td><td>${esc(a.property_name || '')}</td>
+                    <td>${a.tenant_name ? esc(a.tenant_name) : '<span class="muted">—</span>'}</td>
+                    <td>${esc(_naira(a.rent_amount))}</td><td>${period}</td>
+                    <td><span class="badge ${cls}">${esc(label)}</span></td><td>${action}</td></tr>`;
+            }).join('') + '</tbody></table></div>';
+    } catch (e) {
+        box.innerHTML = `<div class="alert alert-danger">Could not load agreements: ${esc(e.message)}</div>`;
+    }
+}
+
+async function openAttachTenant(agreementId) {
+    let info;
+    try {
+        info = await fetch(`/api/agreements/eligible_tenants/${encodeURIComponent(agreementId)}`).then(r => r.json());
+        if (!info.success) throw new Error(info.detail || 'Could not load tenants');
+    } catch (e) { showToast(e.message, 'error'); return; }
+    const tenants = info.tenants || [];
+    _agrModal(`
+        <h3 id="agrWizTitle" style="margin:0 0 0.5rem;">Attach a tenant</h3>
+        <p class="muted">Agreement for “${esc(info.property_name)}”. Only tenants assigned to this property are listed.</p>
+        ${tenants.length ? `
+        <form id="attachForm" class="stack" style="margin-top:0.75rem;">
+            <div><label for="attachTenant">Tenant</label>
+                <select id="attachTenant" class="form-control" required onchange="attachTenantChosen(this)">
+                    <option value="">Choose a tenant</option>
+                    ${tenants.map(t => `<option value="${esc(t.user_id)}" data-start="${esc(_isoDay(t.rental_start_date))}" data-end="${esc(_isoDay(t.rental_end_date))}">${esc(t.name)} (${esc(t.user_id)})${t.has_agreement ? ' · already has another agreement' : ''}</option>`).join('')}
+                </select></div>
+            <div class="row" style="gap:0.75rem;">
+                <div style="flex:1; min-width:140px;"><label for="attachStart">Start date</label><input type="date" id="attachStart" class="form-control" required></div>
+                <div style="flex:1; min-width:140px;"><label for="attachEnd">End date</label><input type="date" id="attachEnd" class="form-control" required></div>
+            </div>
+            <div id="attachResult"></div>
+            <div class="row" style="gap:0.5rem;">
+                <button type="submit" class="btn btn-primary" style="flex:1;">Attach and send for signing</button>
+                <button type="button" class="btn btn-ghost" onclick="document.getElementById('agreementWizard').remove()">Cancel</button>
+            </div>
+        </form>` : `
+        <div class="alert alert-warning">No tenant is assigned to this property yet. Approve a tenant request for it first, then attach the agreement here.</div>
+        <button type="button" class="btn btn-secondary" onclick="document.getElementById('agreementWizard').remove()">Close</button>`}`);
+    const form = document.getElementById('attachForm');
+    if (!form) return;
+    form.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        const out = document.getElementById('attachResult');
+        const button = form.querySelector('button[type="submit"]');
+        showButtonSpinner(button);
+        try {
+            const res = await fetch('/api/agreements/attach_tenant', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    agreement_id: agreementId,
+                    tenant_id: document.getElementById('attachTenant').value,
+                    start_date: document.getElementById('attachStart').value,
+                    end_date: document.getElementById('attachEnd').value,
+                })
+            });
+            const data = await res.json();
+            if (!data.success) throw new Error(data.detail || 'Could not attach the tenant');
+            document.getElementById('agreementWizard').remove();
+            showToast(data.message, 'success');
+            loadAgreementsList();
+        } catch (err) {
+            out.innerHTML = `<div class="alert alert-danger">${esc(err.message)}</div>`;
+        } finally {
+            hideButtonSpinner(button);
+        }
+    });
+}
+
+function attachTenantChosen(select) {
+    const o = select.selectedOptions[0];
+    if (!o) return;
+    if (o.dataset.start && !document.getElementById('attachStart').value) document.getElementById('attachStart').value = o.dataset.start;
+    if (o.dataset.end && !document.getElementById('attachEnd').value) document.getElementById('attachEnd').value = o.dataset.end;
 }

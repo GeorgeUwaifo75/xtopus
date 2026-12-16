@@ -16,6 +16,7 @@ import base64
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
+from regions import validate_location, DEFAULT_COUNTRY
 from database import db, new_id
 from security import security, public_user
 from access import (find_property as _find_property, can_manage_property as _can_manage_property,
@@ -2716,6 +2717,7 @@ async def create_building(
     name: str = Form(None),
     description: str = Form(None),
     address: str = Form(None),
+    country: str = Form(None),
     state: str = Form(None),
     unit_type: str = Form(None),
     number_of_units: int = Form(None),
@@ -2766,6 +2768,10 @@ async def create_building(
                 status_code=400,
                 content={"success": False, "detail": "All fields are required"}
             )
+        try:
+            country, state = validate_location(country, state)
+        except ValueError as e:
+            return JSONResponse(status_code=400, content={"success": False, "detail": str(e)})
        
         
         # After getting current_user, add this usage check:
@@ -2792,6 +2798,7 @@ async def create_building(
         
         # Upload photos
         photo_urls = []
+        photos = filter_empty_uploads(photos)  # browsers send an empty part when no photo is chosen
         if photos:
             validate_photos(photos)
             for photo in photos:
@@ -2811,6 +2818,7 @@ async def create_building(
             "name": name,
             "description": description,
             "address": address,
+            "country": country,
             "state": state,
             "unit_type": unit_type,
             "number_of_units": int(number_of_units),
@@ -2997,6 +3005,7 @@ async def create_property(
         
         # Upload photos
         photo_urls = []
+        photos = filter_empty_uploads(photos)  # browsers send an empty part when no photo is chosen
         if photos:
             validate_photos(photos)
             for photo in photos:
@@ -3017,6 +3026,7 @@ async def create_property(
             "building_name": building.get("name"),
             "building_address": building.get("address"),
             "building_state": building.get("state"),
+            "building_country": building.get("country") or DEFAULT_COUNTRY,
             "price": float(price),
             "visibility": visibility,
             "photos": photo_urls,
@@ -3145,6 +3155,7 @@ async def create_multiple_properties(
         
         # Upload photos once (reuse for all properties)
         photo_urls = []
+        photos = filter_empty_uploads(photos)  # browsers send an empty part when no photo is chosen
         if photos:
             validate_photos(photos)
             for photo in photos:
@@ -3195,6 +3206,8 @@ async def create_multiple_properties(
                 "building_name": building.get("name"),
                 "building_address": building.get("address"),
                 "building_state": building.get("state"),
+                "building_country": building.get("country") or DEFAULT_COUNTRY,
+            "building_country": building.get("country") or DEFAULT_COUNTRY,
                 "price": float(price),
                 "visibility": visibility,
                 "photos": photo_urls,
@@ -3803,6 +3816,7 @@ async def update_building(
     name: str = Form(None),
     description: str = Form(None),
     address: str = Form(None),
+    country: str = Form(None),
     state: str = Form(None),
     unit_type: str = Form(None),
     number_of_units: int = Form(None),
@@ -3864,8 +3878,13 @@ async def update_building(
             building["description"] = description
         if address is not None:
             building["address"] = address
-        if state is not None:
-            building["state"] = state
+        if state is not None or country is not None:
+            try:
+                building["country"], building["state"] = validate_location(
+                    country if country is not None else building.get("country"),
+                    state if state is not None else building.get("state"))
+            except ValueError as e:
+                return JSONResponse(status_code=400, content={"success": False, "detail": str(e)})
         if unit_type is not None:
             building["unit_type"] = unit_type
         if number_of_units is not None:
@@ -3895,6 +3914,14 @@ async def update_building(
         
         # Update the building in the list
         data["buildings"][building_index] = building
+
+        # Keep the copies on its properties in step (used by search and listings)
+        for p in data.get("properties", []):
+            if p.get("building_id") in (building.get("_id"), building.get("id")):
+                p["building_name"] = building.get("name")
+                p["building_address"] = building.get("address")
+                p["building_state"] = building.get("state")
+                p["building_country"] = building.get("country") or DEFAULT_COUNTRY
         
         # Save the entire data
         success = db.update_data(data)
@@ -4015,6 +4042,7 @@ async def update_property(
                 property_item["building_name"] = new_building.get("name")
                 property_item["building_address"] = new_building.get("address")
                 property_item["building_state"] = new_building.get("state")
+                property_item["building_country"] = new_building.get("country") or DEFAULT_COUNTRY
         
         # Upload new photos if provided (filter out the empty file part that
         # browsers submit when the file input is left untouched)
@@ -4703,6 +4731,7 @@ async def get_buildings_report(request: Request):
                 "name": b.get("name", "Unknown"),
                 "address": b.get("address", "N/A"),
                 "state": b.get("state", "N/A"),
+                "country": b.get("country") or DEFAULT_COUNTRY,
                 "unit_type": b.get("unit_type", "N/A"),
                 "number_of_units": b.get("number_of_units", 0),
                 "category": b.get("category", "N/A"),
