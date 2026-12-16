@@ -3365,9 +3365,14 @@ async def get_notification_counts(request: Request):
         # UNREAD MESSAGES (All Users)
         # ============================================
         chat_messages = chat_data.get("chat_messages", [])
-        for msg in chat_messages:
-            if msg.get("receiver_id") == user_id and not msg.get("read", False):
-                unread_messages += 1
+        # Conversations waiting for this user's reply (cleared when they reply)
+        waiting = set()
+        for n in chat_data.get("notifications", []):
+            if (n.get("user_id") == user_id and n.get("type") == "property_message"
+                    and not n.get("treated") and not n.get("read")):
+                rd = n.get("related_data") or {}
+                waiting.add((rd.get("property_id"), rd.get("thread_user") or rd.get("sender")))
+        unread_messages = len(waiting)
         
         # ============================================
         # TOTAL NOTIFICATIONS

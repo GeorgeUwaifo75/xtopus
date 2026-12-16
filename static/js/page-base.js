@@ -640,8 +640,15 @@ function exportReport(reportType) {
                     badge.classList.add('zero');
                 }
                 
-                // Update dropdown content
-                updateNotificationDropdown(data.counts);
+                // Conversations waiting for a reply are listed one by one
+                let conversations = [];
+                if (data.counts.unread_messages > 0) {
+                    try {
+                        const c = await fetch('/api/properties/my_conversations').then(r => r.json());
+                        conversations = (c && c.success && c.conversations) || [];
+                    } catch (e) { /* fall back to the plain count */ }
+                }
+                updateNotificationDropdown(data.counts, conversations);
             }
         } catch (error) {
             console.error('Error fetching notification counts:', error);
@@ -649,7 +656,7 @@ function exportReport(reportType) {
     }
     
     // Update notification dropdown content - Role-based display
-    function updateNotificationDropdown(counts) {
+    function updateNotificationDropdown(counts, conversations) {
         const list = document.getElementById('notificationList');
         if (!list) return;
         
@@ -711,16 +718,26 @@ function exportReport(reportType) {
             });
         }
 
-        // Unread Messages (all users)
-        if (counts.unread_messages > 0) {
+        // Messages: one item per conversation; tapping it opens the chat
+        if (conversations && conversations.length) {
+            hasNotifications = true;
+            conversations.forEach(c => items.push({
+                icon: '💬',
+                title: `${c.from_name || 'Message'} · ${c.property_name || 'Property'}`,
+                description: c.preview || 'New message',
+                badge: c.count,
+                class: 'unread-message',
+                chat: c
+            }));
+        } else if (counts.unread_messages > 0) {
             hasNotifications = true;
             items.push({
                 icon: '💬',
-                title: `${counts.unread_messages} Unread Message${counts.unread_messages > 1 ? 's' : ''}`,
-                description: 'New chat messages from users',
+                title: `${counts.unread_messages} conversation${counts.unread_messages > 1 ? 's' : ''} waiting for a reply`,
+                description: 'Open the bell again to see them',
                 badge: counts.unread_messages,
                 class: 'unread-message',
-                action: '/dashboard#chat'
+                action: '#'
             });
         }
         
@@ -738,7 +755,9 @@ function exportReport(reportType) {
         let html = '';
         items.forEach(item => {
             html += `
-                <div class="notification-dropdown-item ${esc(item.class)}" onclick="handleNotificationClick('${escJs(item.action)}')">
+                <div class="notification-dropdown-item ${esc(item.class)}" role="button" tabindex="0" onclick="${item.chat
+                    ? `openConversationFromBell('${escJs(item.chat.property_id)}', '${escJs(item.chat.with || '')}')`
+                    : `handleNotificationClick('${escJs(item.action)}')`}">
                     <span class="icon">${esc(item.icon)}</span>
                     <div class="content">
                         <div class="title">${esc(item.title)}</div>

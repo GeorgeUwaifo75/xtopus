@@ -37,6 +37,58 @@ def mark_read_for(messages: list, user_id: str) -> bool:
 
 
 
+# ============================================
+# CONVERSATIONS
+# A conversation is one enquirer (the "thread user") talking to the staff of
+# one property. Chat notifications carry property_id + thread_user so the
+# app can open the right conversation from a notification, and so a reply
+# marks that conversation's notifications as treated.
+# ============================================
+CHAT_NOTIFICATION = "property_message"
+
+
+def thread_user_of(message: dict, property_item: dict, users: list) -> Optional[str]:
+    """The enquirer a message belongs to (older messages have no thread_user)."""
+    if message.get("thread_user"):
+        return message["thread_user"]
+    sender = next((u for u in users if u.get("user_id") == message.get("sender_id")), None)
+    if sender and is_property_staff(sender, property_item, users):
+        return message.get("receiver_id")
+    return message.get("sender_id")
+
+
+def thread_messages(messages: list, property_item: dict, users: list, thread_user: str) -> list:
+    pid = property_item.get("_id") or property_item.get("id")
+    return [m for m in messages if m.get("property_id") in (pid, property_item.get("id"))
+            and thread_user_of(m, property_item, users) == thread_user]
+
+
+def _note_thread(n: dict):
+    rd = n.get("related_data") or {}
+    return rd.get("property_id"), rd.get("thread_user") or rd.get("sender")
+
+
+def mark_thread_treated(data: dict, property_id: str, thread_user: str, staff_side: bool) -> int:
+    """A reply was sent in this conversation: its notifications on the
+    replying side are dealt with. Staff side = everyone but the enquirer."""
+    now = datetime.now().isoformat()
+    changed = 0
+    for n in data.get("notifications", []):
+        if n.get("type") != CHAT_NOTIFICATION or n.get("treated"):
+            continue
+        rd = n.get("related_data") or {}
+        if rd.get("property_id") != property_id:
+            continue
+        if staff_side:
+            if n.get("user_id") == thread_user or _note_thread(n)[1] != thread_user:
+                continue
+        elif n.get("user_id") != thread_user:
+            continue
+        n.update({"treated": True, "treated_at": now, "read": True})
+        changed += 1
+    return changed
+
+
 def get_current_user(request: Request):
     """Get current user from session token"""
     token = request.cookies.get("session_token")
@@ -264,6 +316,7 @@ async def send_property_message(request: Request):
         body = await request.json()
         property_id = body.get("property_id")
         message = body.get("message")
+        to_user_id = (body.get("to_user_id") or "").strip() or None
         
         message = (message or "").strip()
         if not property_id or not message:
@@ -348,12 +401,22 @@ async def send_property_message(request: Request):
         # unread-message counts never counted these messages.)
         sender_id = current_user.get("user_id")
         receiver_id = created_by
-        if sender_id == created_by or is_property_staff(current_user, property_item, users):
-            receiver_id = None
-            for m in reversed(chat_data.get("chat_messages", [])):
-                if m.get("property_id") == property_id and m.get("sender_id") not in (sender_id, created_by):
-                    receiver_id = m.get("sender_id")
-                    break
+        staff_side = sender_id == created_by or is_property_staff(current_user, property_item, users)
+        if staff_side:
+            all_users = chat_data.get("users", [])
+            if to_user_id:
+                # Replying to a chosen enquirer: they must have written about this property
+                if not thread_messages(chat_data.get("chat_messages", []), property_item, all_users, to_user_id):
+                    return JSONResponse(status_code=400, content={"success": False,
+                        "detail": "That person has no conversation about this property"})
+                receiver_id = to_user_id
+            else:
+                receiver_id = None
+                for m in reversed(chat_data.get("chat_messages", [])):
+                    if m.get("property_id") == property_id and m.get("sender_id") not in (sender_id, created_by):
+                        receiver_id = m.get("sender_id")
+                        break
+        thread_user = receiver_id if staff_side else sender_id
         
         chat_message = {
             "_id": new_id("chat"),
@@ -363,6 +426,7 @@ async def send_property_message(request: Request):
             "receiver_id": receiver_id,
             "sender_name": f"{current_user.get('first_name', '')} {current_user.get('last_name', '')}".strip() or current_user.get("user_id"),
             "sender_email": current_user.get("email", ""),
+            "thread_user": thread_user,
             "message": message,
             "read": False,
             "escalated": False,
@@ -370,6 +434,15 @@ async def send_property_message(request: Request):
             "created_at": datetime.now().isoformat()
         }
         chat_data["chat_messages"].append(chat_message)
+        # Replying deals with this conversation's notifications on the sender's side,
+        # and anything the other side wrote is now read
+        if thread_user:
+            mark_thread_treated(chat_data, property_id, thread_user, staff_side)
+            for m in thread_messages(chat_data["chat_messages"], property_item, chat_data.get("users", []), thread_user):
+                if m is not chat_message and not m.get("read") and (
+                        (staff_side and m.get("sender_id") == thread_user) or
+                        (not staff_side and m.get("sender_id") != thread_user)):
+                    m["read"] = True
         db.update_data(chat_data)
         
         # A staff reply notifies the prospect instead of the staff chain
@@ -386,13 +459,16 @@ async def send_property_message(request: Request):
         for recipient in recipients:
             if recipient.get("user_id"):
                 # Create notification
+                sender_label = f"{current_user.get('first_name', '')} {current_user.get('last_name', '')}".strip() or current_user.get("user_id")
                 create_notification(
                     recipient.get("user_id"),
-                    "property_message",
-                    f"💬 New message from {current_user.get('user_id')} about property '{property_item.get('name')}': {message[:50]}...",
+                    CHAT_NOTIFICATION,
+                    f"{sender_label} wrote about '{property_item.get('name')}': {message[:80]}{'…' if len(message) > 80 else ''}",
                     {
                         "property_id": property_id,
                         "property_name": property_item.get("name"),
+                        "thread_user": thread_user,
+                        "chat_message_id": chat_message["_id"],
                         "sender": current_user.get("user_id"),
                         "message": message,
                         "sender_name": f"{current_user.get('first_name', '')} {current_user.get('last_name', '')}".strip(),
@@ -571,6 +647,86 @@ Xtopus Team
 # ============================================
 # GET PROPERTY CHATS
 # ============================================
+@router.get("/my_conversations")
+async def my_conversations(request: Request):
+    """Conversations waiting for the signed-in user's reply (one item per
+    conversation), newest first. Used by the bell and the dashboards."""
+    try:
+        current_user = get_current_user(request)
+        if not current_user:
+            return JSONResponse(status_code=401, content={"success": False, "detail": "Not authenticated"})
+        data = db.get_data()
+        uid = current_user.get("user_id")
+        threads = {}
+        for n in data.get("notifications", []):
+            if n.get("user_id") != uid or n.get("type") != CHAT_NOTIFICATION or n.get("treated") or n.get("read"):
+                continue
+            pid, tu = _note_thread(n)
+            if not pid:
+                continue
+            rd = n.get("related_data") or {}
+            key = (pid, tu)
+            t = threads.setdefault(key, {"property_id": pid, "property_name": rd.get("property_name"),
+                                         "thread_user": tu, "count": 0, "last_at": "", "preview": "",
+                                         "from_name": rd.get("sender_name") or rd.get("sender")})
+            t["count"] += 1
+            if (n.get("created_at") or "") >= t["last_at"]:
+                t["last_at"] = n.get("created_at") or ""
+                t["preview"] = (rd.get("message") or n.get("message") or "")[:120]
+                t["from_name"] = rd.get("sender_name") or rd.get("sender")
+        # "with": the person on the other side of the conversation
+        out = []
+        for t in threads.values():
+            t["with"] = t["thread_user"] if t["thread_user"] != uid else None
+            out.append(t)
+        out.sort(key=lambda t: t["last_at"], reverse=True)
+        return JSONResponse({"success": True, "conversations": out, "count": len(out)})
+    except Exception as e:
+        logger.error(f"Error listing conversations: {e}")
+        return JSONResponse(status_code=500, content={"success": False, "detail": "Failed to load conversations"})
+
+
+@router.get("/get_conversation/{property_id}")
+async def get_conversation(request: Request, property_id: str, with_user: Optional[str] = None):
+    """One conversation about a property. Staff pass with_user (the enquirer);
+    an enquirer sees their own conversation. Opening it marks messages read
+    but does not mark notifications treated; only a reply does that."""
+    try:
+        current_user = get_current_user(request)
+        if not current_user:
+            return JSONResponse(status_code=401, content={"success": False, "detail": "Not authenticated"})
+        data = db.get_data()
+        users = data.get("users", [])
+        property_item = find_property(data.get("properties", []), property_id)
+        if not property_item:
+            return JSONResponse(status_code=404, content={"success": False, "detail": "Property not found"})
+        uid = current_user.get("user_id")
+        staff = is_property_staff(current_user, property_item, users)
+        thread_user = with_user if staff else uid
+        if staff and not thread_user:
+            return JSONResponse(status_code=400, content={"success": False, "detail": "Choose whose conversation to open"})
+        msgs = thread_messages(data.get("chat_messages", []), property_item, users, thread_user)
+        changed = False
+        for m in msgs:
+            mine = (m.get("sender_id") != thread_user) if staff else (m.get("sender_id") == uid)
+            if not mine and not m.get("read"):
+                m["read"] = True
+                changed = True
+        if changed:
+            db.update_data(data)
+        other = next((u for u in users if u.get("user_id") == thread_user), None) if staff else None
+        title = (f"{other.get('first_name', '')} {other.get('last_name', '')}".strip() or thread_user) if other else (thread_user or "")
+        return JSONResponse({"success": True, "property_id": property_id, "property_name": property_item.get("name"),
+                             "thread_user": thread_user, "is_staff": staff,
+                             "with_name": title if staff else "the property team",
+                             "messages": [{**{k: m.get(k) for k in ("_id", "sender_id", "sender_name", "message", "created_at")},
+                                           "mine": (m.get("sender_id") != thread_user) if staff else (m.get("sender_id") == uid)}
+                                          for m in sorted(msgs, key=lambda m: m.get("created_at") or "")]})
+    except Exception as e:
+        logger.error(f"Error loading conversation: {e}")
+        return JSONResponse(status_code=500, content={"success": False, "detail": "Failed to load the conversation"})
+
+
 @router.get("/get_property_chats/{property_id}")
 async def get_property_chats(request: Request, property_id: str):
     """Messages about a property that the signed-in user may see."""

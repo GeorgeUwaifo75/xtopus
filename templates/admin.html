@@ -102,7 +102,14 @@
     </div>
     <ul class="timeline">
     {% for notification in notifications | reverse %}
+        {% set rd = notification.related_data or {} %}
+        {% if notification.type == "property_message" and rd.property_id %}
+        {% set with_user = (rd.thread_user or rd.sender) if (rd.thread_user or rd.sender) != user.user_id else "" %}
+        <li data-chat-key="{{ rd.property_id }}|{{ rd.thread_user or rd.sender }}"><button type="button" class="timeline-link" onclick="openConversation('{{ rd.property_id | e }}', '{{ with_user | e }}')">
+            <p style="white-space:pre-line;">{{ notification.message }}</p><span class="when">{{ notification.created_at | nicedate(true) }} · Tap to reply</span></button></li>
+        {% else %}
         <li><div><p style="white-space:pre-line;">{{ notification.message }}</p><span class="when">{{ notification.created_at | nicedate(true) }}</span></div></li>
+        {% endif %}
     {% endfor %}
     </ul>
 </section>
