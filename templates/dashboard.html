@@ -84,7 +84,19 @@
 -->
 
 <!-- Free User Upgrade Alert -->
-{% if user.payment_status == "free" and user.user_category == "User" %}
+{% if user.user_category == "User" and user.account_type == "normal" %}
+<section class="card section-card" aria-labelledby="rentHowTitle">
+    <h2 id="rentHowTitle">Renting a home on Xtopus</h2>
+    <ol class="timeline" style="margin-top:0.75rem;">
+        <li><div><p><strong>Find a home</strong> in the listings and open <em>Details &amp; chat</em> to ask the landlord questions.</p></div></li>
+        <li><div><p><strong>The landlord assigns you</strong> to the property and sets the rental dates.</p></div></li>
+        <li><div><p><strong>Sign your tenancy agreement and pay the rent</strong> here, by card or bank transfer.</p></div></li>
+    </ol>
+    <a href="/#homes" class="btn btn-primary" style="margin-top:0.75rem;">Browse homes</a>
+</section>
+{% endif %}
+
+{% if user.payment_status == "free" and user.user_category == "User" and user.account_type != "normal" %}
 <div class="card section-card" style="border-color:var(--warning); position:relative;">
     <div style="position:absolute; top:-10px; right:20px; background:var(--warning); color:white; padding:0.2rem 1rem; border-radius:12px; font-size:0.8rem; font-weight:600;">
         Free plan
@@ -134,7 +146,7 @@
 
 
 <!-- Role Upgrade Request (for regular users) -->
-{% if user.user_category == "User" %}
+{% if user.user_category == "User" and user.account_type != "normal" %}
 {% set rur = user.role_upgrade_request or {} %}
 <section class="card section-card" id="roleUpgradeCard" aria-labelledby="roleUpgradeTitle">
     <div class="card-header">

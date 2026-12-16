@@ -3,6 +3,30 @@ from typing import Optional
 
 ADMIN_ROLES = ["Super Administrator", "Administrator"]
 
+# Account type chosen at sign-up.
+#   normal - someone looking for a home. They can become a Tenant (through the
+#            tenant assignment steps) but cannot request a staff role or pay
+#            for a plan.
+#   others - landlords, managers and staff: may request a role and pay for a plan.
+# Accounts created before this setting existed count as "others".
+ACCOUNT_TYPES = {"normal": "Normal User", "others": "Others"}
+NORMAL_ACCOUNT_MESSAGE = ("Normal User accounts can rent a home but can't request a staff role or a paid plan. "
+                          "Contact the Super Administrator if you signed up with the wrong account type.")
+
+
+def is_normal_account(user: Optional[dict]) -> bool:
+    return (user or {}).get("account_type") == "normal"
+
+
+def parse_account_type(value) -> Optional[str]:
+    """'normal' / 'others' from a form value (also accepts the labels)."""
+    v = (value or "").strip().lower()
+    if v in ("", "normal", "normal user", "normal_user"):
+        return "normal"
+    if v in ("others", "other"):
+        return "others"
+    return None
+
 
 def find_property(properties: list, property_id: str) -> Optional[dict]:
     for p in properties:

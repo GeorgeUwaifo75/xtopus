@@ -15,6 +15,7 @@ from urllib.parse import quote, urlparse
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
+from access import is_normal_account, NORMAL_ACCOUNT_MESSAGE
 from database import db, new_id
 from security import security
 from notify import send_emailjs_notification, create_notification
@@ -63,7 +64,7 @@ def verify_paystack_webhook_signature(body: bytes, signature: str) -> bool:
 
 # Server-side prices. The amount sent by the browser is ignored.
 PLAN_PRICES = {"monthly": 15000, "annual": 162000}
-UPGRADE_CATEGORIES = ["Super Administrator", "Administrator", "Sub-Administrator"]
+UPGRADE_CATEGORIES = ["Super Administrator", "Administrator", "Sub-Administrator", "User"]  # "User": only "Others" accounts
 
 
 def find_user(users: list, user_id: str) -> Optional[dict]:
@@ -211,6 +212,8 @@ async def initialize_payment(request: Request):
         metadata = {"payment_type": payment_type, "user_id": user_id, "customer_email": email}
 
         if payment_type == "plan_upgrade":
+            if is_normal_account(current_user):
+                return JSONResponse(status_code=403, content={"success": False, "detail": NORMAL_ACCOUNT_MESSAGE})
             if current_user.get("user_category") not in UPGRADE_CATEGORIES:
                 return JSONResponse(status_code=403, content={"success": False, "detail": "Plan upgrades are only available for Administrators and Sub-Administrators."})
             if payment_plan not in PLAN_PRICES:

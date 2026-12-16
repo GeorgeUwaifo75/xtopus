@@ -12,7 +12,7 @@
             {% if session_token %}
             <a href="/dashboard" class="btn btn-primary">Go to your dashboard</a>
             {% else %}
-            <a href="/signup" class="btn btn-primary">Start free</a>
+            <a href="/signup?type=others" class="btn btn-primary">Start free</a>
             {% endif %}
             <a href="#homes" class="btn btn-secondary">Browse homes</a>
         </div>
@@ -119,19 +119,19 @@
             <h3>Free</h3>
             <div class="price">₦0</div>
             <ul><li>1 building</li><li>1 property</li><li>1 tenant</li></ul>
-            <a href="/signup" class="btn btn-secondary">Start free</a>
+            <a href="/signup?type=others" class="btn btn-secondary">Start free</a>
         </div>
         <div class="price-card featured">
             <h3>Monthly</h3>
             <div class="price">₦15,000<small> /month</small></div>
             <ul><li>Unlimited buildings and properties</li><li>Unlimited tenants</li><li>Priority support</li></ul>
-            <a href="/signup" class="btn btn-primary">Choose monthly</a>
+            <a href="/signup?type=others" class="btn btn-primary">Choose monthly</a>
         </div>
         <div class="price-card">
             <div class="row" style="justify-content:space-between;"><h3>Annual</h3><span class="badge badge-success">2 months free</span></div>
             <div class="price">₦162,000<small> /year</small></div>
             <ul><li>Everything in Monthly</li><li>Save ₦18,000 a year</li></ul>
-            <a href="/signup" class="btn btn-secondary">Choose annual</a>
+            <a href="/signup?type=others" class="btn btn-secondary">Choose annual</a>
         </div>
     </div>
 </section>

@@ -1126,3 +1126,26 @@ async function performSuperAdminUpgrade() {
     }
 }
     
+
+
+// ============================================
+// CHANGE ACCOUNT TYPE (Super Admin) - for users who chose the wrong type at sign-up
+// ============================================
+async function changeAccountType() {
+    const userId = prompt('User ID of the account to change:');
+    if (!userId || !userId.trim()) return;
+    const choice = prompt(`Change ${userId.trim()} to which account type?\n\n1 = Normal User (can rent; no staff role or paid plan)\n2 = Others (can request a role and a paid plan)`, '2');
+    if (choice === null) return;
+    const account_type = choice.trim() === '1' ? 'normal' : choice.trim() === '2' ? 'others' : null;
+    if (!account_type) { showToast('Type 1 or 2', 'error'); return; }
+    try {
+        const res = await fetch('/api/admin/set_account_type', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ user_id: userId.trim(), account_type })
+        });
+        const data = await res.json();
+        showToast(data.success ? data.message : (data.detail || 'Could not change the account type'), data.success ? 'success' : 'error');
+    } catch (e) {
+        showToast(e.message, 'error');
+    }
+}

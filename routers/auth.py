@@ -14,6 +14,8 @@ logger = logging.getLogger(__name__)
 
 # Import models and database
 from models.user import UserCreate, UserLogin, UserCategory
+from regions import COUNTRIES, DEFAULT_COUNTRY
+from access import parse_account_type
 from database import db
 from security import security
 
@@ -110,6 +112,7 @@ async def signup(request: Request):
         gender = form.get("gender")
         age = form.get("age")
         country = form.get("country")
+        account_type = parse_account_type(form.get("account_type"))
         
         logger.info(f"Signup attempt for user: {user_id}")
         
@@ -120,6 +123,14 @@ async def signup(request: Request):
         if not USER_ID_PATTERN.fullmatch(user_id or ""):
             raise HTTPException(status_code=400, detail="User ID must be 3-30 letters, numbers, '.', '_' or '-'")
         
+        if account_type is None:
+            raise HTTPException(status_code=400, detail="Choose Normal User or Others as the type of account")
+        if (country or "").strip() not in COUNTRIES:
+            if country:
+                raise HTTPException(status_code=400, detail=f"Choose a country from the list: {', '.join(COUNTRIES)}")
+            country = DEFAULT_COUNTRY
+        country = country.strip()
+
         if password != password_confirm:
             raise HTTPException(status_code=400, detail="Passwords do not match")
         
@@ -148,6 +159,7 @@ async def signup(request: Request):
             "gender": gender,
             "age": int(age) if age else None,
             "country": country,
+            "account_type": account_type,  # "normal" or "others" (see access.py)
             "user_category": "User",  # Changed from "Tenant" to "User"
             "activity_status": "Active",
             "payment_status": "free",

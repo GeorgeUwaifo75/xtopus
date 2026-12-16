@@ -130,6 +130,7 @@
                         <a href="#" class="dropdown-item" onclick="showSuperAdminUpgrade()" style="color:var(--success);">
                          <i class="fas fa-arrow-up" style="color:var(--success);"></i> Upgrade User
                         </a>
+                        <a href="#" class="dropdown-item" onclick="changeAccountType(); return false;"><i class="fas fa-user-tag"></i> Change account type</a>
                         <a href="#" class="dropdown-item" onclick="backupDatabase()"><i class="fas fa-database"></i> Backup DB Files</a>
                         <a href="#" class="dropdown-item" onclick="restoreDatabase()"><i class="fas fa-undo"></i> Restore DB Files</a>
 			<!-- NEW: Reset DB option -->
@@ -173,7 +174,7 @@
                 <li><a href="/#homes" class="nav-link">Browse homes</a></li>
                 <li><a href="/#pricing" class="nav-link">Pricing</a></li>
                 <li><a href="/login" class="nav-link">Sign in</a></li>
-                <li><a href="/signup" class="nav-link nav-cta">List your property</a></li>
+                <li><a href="/signup?type=others" class="nav-link nav-cta">List your property</a></li>
                 {% endif %}
             </ul>
         </div>

@@ -16,6 +16,7 @@ import base64
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
+from access import is_normal_account, NORMAL_ACCOUNT_MESSAGE, ACCOUNT_TYPES
 from regions import validate_location, DEFAULT_COUNTRY
 from database import db, new_id
 from security import security, public_user
@@ -1801,7 +1802,8 @@ async def _submit_offline_payment_notice(current_user: dict, payment_reference: 
         return JSONResponse(status_code=404, content={"success": False, "detail": "User not found"})
 
     is_rent = target_user.get("user_category") == "Tenant" and target_user.get("tenant_status") == "pending_payment"
-    is_plan = target_user.get("user_category") in ["Administrator", "Sub-Administrator", "Agent", "User"] and target_user.get("payment_status") != "paid"
+    is_plan = (target_user.get("user_category") in ["Administrator", "Sub-Administrator", "Agent", "User"]
+               and target_user.get("payment_status") != "paid" and not is_normal_account(target_user))
     if not (is_rent or is_plan):
         return JSONResponse(status_code=400, content={"success": False, "detail": "There is no payment due on your account"})
 
@@ -3678,6 +3680,8 @@ async def upgrade_user_plan(request: Request):
             return JSONResponse(status_code=400, content={"success": False, "detail": "Payment reference is required"})
 
         txn = next((t for t in db.get_collection("transactions") if t.get("reference") == reference), None)
+        if is_normal_account(current_user):
+            return JSONResponse(status_code=403, content={"success": False, "detail": NORMAL_ACCOUNT_MESSAGE})
         if not txn or txn.get("user_id") != current_user.get("user_id") or txn.get("payment_type") != "plan_upgrade":
             return JSONResponse(status_code=400, content={"success": False, "detail": "No plan payment with this reference was found on your account"})
 
@@ -4863,6 +4867,7 @@ def can_approve_role(approver_category: str, requested_role: str) -> bool:
 def pending_role_requests_for(approver_category: str, users: list) -> int:
     return sum(1 for u in users
                if (u.get("role_upgrade_request") or {}).get("status") == "pending"
+               and not is_normal_account(u)
                and can_approve_role(approver_category, u["role_upgrade_request"].get("requested_role", "")))
 
 
@@ -4883,6 +4888,8 @@ async def get_approvers_for_upgrade(request: Request):
                 status_code=403,
                 content={"success": False, "detail": "Only regular users can request role upgrades"}
             )
+        if is_normal_account(current_user):
+            return JSONResponse(status_code=403, content={"success": False, "detail": NORMAL_ACCOUNT_MESSAGE})
         
         users = db.get_collection("users")
         approvers = []
@@ -4936,6 +4943,8 @@ async def request_role_upgrade(request: Request):
                 status_code=400,
                 content={"success": False, "detail": "Only regular users can request role upgrades"}
             )
+        if is_normal_account(current_user):
+            return JSONResponse(status_code=403, content={"success": False, "detail": NORMAL_ACCOUNT_MESSAGE})
         
         body = await request.json()
         requested_role = body.get("requested_role")
@@ -5085,6 +5094,43 @@ async def request_role_upgrade(request: Request):
 
 
 # ============================================
+# CHANGE ACCOUNT TYPE (Super Administrator) - fixes a wrong choice at sign-up
+# ============================================
+@router.post("/set_account_type")
+async def set_account_type(request: Request):
+    try:
+        current_user = get_current_user(request)
+        if not current_user:
+            return JSONResponse(status_code=401, content={"success": False, "detail": "Not authenticated"})
+        if current_user.get("user_category") != "Super Administrator":
+            return JSONResponse(status_code=403, content={"success": False, "detail": "Only a Super Administrator can change account types"})
+        body = await request.json()
+        account_type = body.get("account_type")
+        if account_type not in ACCOUNT_TYPES:
+            return JSONResponse(status_code=400, content={"success": False, "detail": "Account type must be 'normal' or 'others'"})
+        users = db.get_collection("users")
+        target = next((u for u in users if (u.get("user_id") or "").lower() == (body.get("user_id") or "").strip().lower()), None)
+        if not target:
+            return JSONResponse(status_code=404, content={"success": False, "detail": "User not found"})
+        if target.get("user_category") != "User" and account_type == "normal":
+            return JSONResponse(status_code=400, content={"success": False,
+                "detail": f"{target['user_id']} is a {target.get('user_category')}; only plain user accounts can be made Normal User"})
+        updates = {"account_type": account_type, "updated_at": datetime.now().isoformat()}
+        if account_type == "normal" and (target.get("role_upgrade_request") or {}).get("status") == "pending":
+            req = dict(target["role_upgrade_request"]); req.update({"status": "rejected", "rejection_reason": "Account changed to Normal User"})
+            updates["role_upgrade_request"] = req
+        if not db.update_collection_item("users", target.get("_id"), updates):
+            return JSONResponse(status_code=500, content={"success": False, "detail": "Could not save the change"})
+        label = ACCOUNT_TYPES[account_type]
+        create_notification(target["user_id"], "account_type_changed",
+                            f"Your account type was changed to {label} by the Super Administrator.")
+        return JSONResponse({"success": True, "message": f"{target['user_id']} is now a {label} account"})
+    except Exception as e:
+        logger.error(f"Error changing account type: {e}")
+        return JSONResponse(status_code=500, content={"success": False, "detail": "Failed to change account type"})
+
+
+# ============================================
 # GET ROLE UPGRADE REQUESTS (For all roles)
 # ============================================
 @router.get("/get_role_upgrade_requests")
@@ -5114,7 +5160,7 @@ async def get_role_upgrade_requests(request: Request):
         
         for u in users:
             upgrade_req = u.get("role_upgrade_request")
-            if upgrade_req and upgrade_req.get("status") == "pending":
+            if upgrade_req and upgrade_req.get("status") == "pending" and not is_normal_account(u):
                 requested_role = upgrade_req.get("requested_role", "")
                 approver_id = upgrade_req.get("approver_id", "")
                 
@@ -5205,6 +5251,9 @@ async def process_role_upgrade(request: Request):
             )
         
         upgrade_req = target_user.get("role_upgrade_request")
+        if body.get("action") == "approve" and is_normal_account(target_user):
+            return JSONResponse(status_code=400, content={"success": False,
+                "detail": "This is a Normal User account, which can't take a staff role. The Super Administrator can change its account type first."})
         if not upgrade_req or upgrade_req.get("status") != "pending":
             return JSONResponse(
                 status_code=400,
@@ -5429,6 +5478,9 @@ async def super_admin_upgrade_user(request: Request):
             )
         
         # Check if already paid
+        if is_normal_account(target_user):
+            return JSONResponse(status_code=400, content={"success": False,
+                "detail": f"{target_user_id} is a Normal User account, which can't have a paid plan. Change its account type to Others first."})
         if target_user.get("payment_status") == "paid":
             return JSONResponse(
                 status_code=400,

@@ -53,19 +53,40 @@
         </div>
         
         <div class="form-group">
-            <label class="form-label">Country</label>
-            <input type="text" name="country" class="form-control" required placeholder="Your country">
+            <label class="form-label" for="signupCountry">Country</label>
+            <select name="country" id="signupCountry" class="form-control" required>
+                {% for c in COUNTRIES %}<option value="{{ c }}"{% if c == DEFAULT_COUNTRY %} selected{% endif %}>{{ c }}</option>{% endfor %}
+            </select>
         </div>
+
+        <fieldset class="form-group account-type">
+            <legend class="form-label">Type of account</legend>
+            <label class="account-choice">
+                <input type="radio" name="account_type" value="normal" checked>
+                <span><strong>Normal User</strong><br><small>I'm looking for a home to rent.</small></span>
+            </label>
+            <label class="account-choice">
+                <input type="radio" name="account_type" value="others">
+                <span><strong>Others</strong><br><small>I'm a landlord, property manager, agent or staff member and will need management access or a paid plan.</small></span>
+            </label>
+            <small class="muted">A Normal User account can become a tenant, but can't request a staff role or a paid plan.</small>
+        </fieldset>
         
         <button type="submit" class="btn btn-primary" id="signupButton" style="width:100%;">Sign Up</button>
     </form>
     
     <p style="text-align:center; margin-top:1rem;">
-        Already have an account? <a href="/login" style="color:#8B5CF6;">Login</a>
+        Already have an account? <a href="/login" style="color:var(--accent);">Login</a>
     </p>
 </div>
 
 <script>
+// Landlord links open the form with "Others" chosen
+if (new URLSearchParams(location.search).get('type') === 'others') {
+    const others = document.querySelector('input[name="account_type"][value="others"]');
+    if (others) others.checked = true;
+}
+
 document.getElementById('signupForm').addEventListener('submit', function(e) {
     e.preventDefault();
     
