@@ -121,6 +121,7 @@ async function loadDashboardComplaints() {
                             ${esc(complaint.description.substring(0, 100))}${esc(complaint.description.length > 100 ? '...' : '')}
                         </div>
                         <div style="margin-top:0.5rem; display:flex; gap:0.5rem; flex-wrap:wrap;">
+                            <button type="button" class="btn btn-primary btn-sm" onclick="openComplaint('${escJs(complaint._id)}')"><i class="fas fa-comments" aria-hidden="true"></i> Conversation</button>
                             <a href="/complaints" class="btn-manage" style="padding:0.3rem 0.8rem; font-size:0.8rem; text-decoration:none; display:inline-block;">
                                 👁️ Manage
                             </a>

@@ -273,6 +273,64 @@ def is_complaint_visible_to_user(complaint: dict, user_id: str) -> bool:
     return False
 
 # ============================================
+# COMPLAINT CONVERSATIONS
+# Each complaint carries a "messages" list: the tenant and the staff who can
+# see the complaint write to each other. A message notifies the other side;
+# replying marks the replier's notifications for that complaint as treated.
+# ============================================
+COMPLAINT_NOTE_TYPES = ("complaint_assigned", "complaint_message", "complaint_updated",
+                        "complaint_completed", "complaint_escalated", "complaint_resolution_confirmed")
+
+
+def can_see_complaint(user: dict, complaint: dict) -> bool:
+    return bool(user) and (user.get("user_category") == "Super Administrator"
+                           or is_complaint_visible_to_user(complaint, user.get("user_id")))
+
+
+def complaint_thread(complaint: dict, viewer_id: str) -> list:
+    """The original complaint, then the messages (oldest first)."""
+    thread = [{
+        "sender_id": complaint.get("tenant_id"),
+        "sender_name": complaint.get("tenant_name") or complaint.get("tenant_id"),
+        "role": "tenant",
+        "message": complaint.get("description", ""),
+        "created_at": complaint.get("created_at"),
+        "kind": "complaint",
+    }]
+    messages = list(complaint.get("messages") or [])
+    # Comments saved before conversations existed
+    if not messages and complaint.get("admin_comment"):
+        messages.append({"sender_id": complaint.get("assignee_id"), "sender_name": complaint.get("assignee_name"),
+                         "role": "staff", "message": complaint["admin_comment"],
+                         "created_at": complaint.get("updated_at")})
+    thread += sorted(messages, key=lambda m: m.get("created_at") or "")
+    for m in thread:
+        m["mine"] = m.get("sender_id") == viewer_id
+    return thread
+
+
+def mark_complaint_treated(data: dict, complaint_id: str, user_id: str) -> None:
+    now = datetime.now().isoformat()
+    for n in data.get("notifications", []):
+        if (n.get("user_id") == user_id and n.get("type") in COMPLAINT_NOTE_TYPES
+                and (n.get("related_data") or {}).get("complaint_id") == complaint_id and not n.get("treated")):
+            n.update({"treated": True, "treated_at": now, "read": True})
+
+
+def complaint_staff_to_notify(complaint: dict, exclude: str) -> list:
+    """The assignee and the property's creator (if different)."""
+    ids = [complaint.get("assignee_id")]
+    prop = find_property(db.get_collection("properties"), complaint.get("property_id"))
+    if prop and prop.get("created_by"):
+        ids.append(prop.get("created_by"))
+    out = []
+    for i in ids:
+        if i and i != exclude and i not in out:
+            out.append(i)
+    return out
+
+
+# ============================================
 # GET ASSIGNEES FOR COMPLAINT DROPDOWN
 # ============================================
 @router.get("/get_assignees")
@@ -700,6 +758,117 @@ async def debug_all_complaints(request: Request):
         )# ============================================
 # GET COMPLAINT BY ID
 # ============================================
+@router.get("/my_threads")
+async def my_complaint_threads(request: Request):
+    """Complaints with news waiting for the signed-in user, one item per
+    complaint (used by the bell)."""
+    try:
+        current_user = get_current_user(request)
+        if not current_user:
+            return JSONResponse(status_code=401, content={"success": False, "detail": "Not authenticated"})
+        data = db.get_data()
+        uid = current_user.get("user_id")
+        by_id = {c.get("_id"): c for c in data.get("complaints", [])}
+        threads = {}
+        for n in data.get("notifications", []):
+            if (n.get("user_id") != uid or n.get("type") not in COMPLAINT_NOTE_TYPES
+                    or n.get("read") or n.get("treated")):
+                continue
+            cid = (n.get("related_data") or {}).get("complaint_id")
+            c = by_id.get(cid)
+            if not c:
+                continue
+            t = threads.setdefault(cid, {"complaint_id": cid, "subject": c.get("subject"), "status": c.get("status"),
+                                         "count": 0, "last_at": "", "preview": ""})
+            t["count"] += 1
+            if (n.get("created_at") or "") >= t["last_at"]:
+                t["last_at"] = n.get("created_at") or ""
+                t["preview"] = (n.get("message") or "")[:120]
+        out = sorted(threads.values(), key=lambda t: t["last_at"], reverse=True)
+        return JSONResponse({"success": True, "threads": out, "count": len(out)})
+    except Exception as e:
+        logger.error(f"Error listing complaint threads: {e}")
+        return JSONResponse(status_code=500, content={"success": False, "detail": "Failed to load"})
+
+
+@router.get("/{complaint_id}/messages")
+async def get_complaint_messages(request: Request, complaint_id: str):
+    try:
+        current_user = get_current_user(request)
+        if not current_user:
+            return JSONResponse(status_code=401, content={"success": False, "detail": "Not authenticated"})
+        complaint = next((c for c in db.get_collection("complaints") if c.get("_id") == complaint_id), None)
+        if not complaint:
+            return JSONResponse(status_code=404, content={"success": False, "detail": "Complaint not found"})
+        if not can_see_complaint(current_user, complaint):
+            return JSONResponse(status_code=403, content={"success": False, "detail": "You can't view this complaint"})
+        uid = current_user.get("user_id")
+        is_tenant = complaint.get("tenant_id") == uid
+        return JSONResponse({
+            "success": True,
+            "complaint": {k: complaint.get(k) for k in ("_id", "subject", "status", "priority", "tenant_name",
+                                                         "assignee_name", "property_name", "cost", "created_at")},
+            "is_tenant": is_tenant,
+            "can_confirm": is_tenant and complaint.get("status") == "completed",
+            "messages": complaint_thread(complaint, uid),
+        })
+    except Exception as e:
+        logger.error(f"Error loading complaint messages: {e}")
+        return JSONResponse(status_code=500, content={"success": False, "detail": "Failed to load the conversation"})
+
+
+@router.post("/{complaint_id}/messages")
+async def add_complaint_message(request: Request, complaint_id: str):
+    try:
+        current_user = get_current_user(request)
+        if not current_user:
+            return JSONResponse(status_code=401, content={"success": False, "detail": "Not authenticated"})
+        body = await request.json()
+        text = (body.get("message") or "").strip()
+        if not text:
+            return JSONResponse(status_code=400, content={"success": False, "detail": "Write a message first"})
+        if len(text) > 2000:
+            return JSONResponse(status_code=400, content={"success": False, "detail": "Messages can be up to 2000 characters"})
+        data = db.get_data()
+        complaint = next((c for c in data.get("complaints", []) if c.get("_id") == complaint_id), None)
+        if not complaint:
+            return JSONResponse(status_code=404, content={"success": False, "detail": "Complaint not found"})
+        if not can_see_complaint(current_user, complaint):
+            return JSONResponse(status_code=403, content={"success": False, "detail": "You can't write on this complaint"})
+
+        uid = current_user.get("user_id")
+        is_tenant = complaint.get("tenant_id") == uid
+        name = f"{current_user.get('first_name', '')} {current_user.get('last_name', '')}".strip() or uid
+        now = datetime.now().isoformat()
+        complaint.setdefault("messages", []).append({
+            "_id": new_id("cmsg"), "sender_id": uid, "sender_name": name,
+            "role": "tenant" if is_tenant else "staff", "message": text, "created_at": now,
+        })
+        complaint["updated_at"] = now
+        if not is_tenant and complaint.get("status") == "unattended":
+            # A reply from staff is attention: stop the escalation clock
+            complaint["status"] = "contacted"
+            complaint["escalated"] = False
+            complaint["escalation_level"] = 0
+        mark_complaint_treated(data, complaint_id, uid)
+        if not db.update_data(data):
+            return JSONResponse(status_code=500, content={"success": False, "detail": "Could not save the message"})
+
+        recipients = complaint_staff_to_notify(complaint, uid) if is_tenant else [complaint.get("tenant_id")]
+        for r in recipients:
+            if not r:
+                continue
+            create_notification(
+                r, "complaint_message",
+                f"{name} wrote on the complaint '{complaint.get('subject')}': {text[:80]}{'…' if len(text) > 80 else ''}",
+                {"complaint_id": complaint_id, "subject": complaint.get("subject"), "sender": uid})
+        return JSONResponse({"success": True, "message": "Message sent", "status": complaint.get("status"),
+                             "messages": complaint_thread(complaint, uid)})
+    except Exception as e:
+        logger.error(f"Error adding complaint message: {e}")
+        return JSONResponse(status_code=500, content={"success": False, "detail": "Failed to send the message"})
+
+
 @router.get("/{complaint_id}")
 async def get_complaint(request: Request, complaint_id: str):
     """Get a specific complaint by ID"""
@@ -799,6 +968,8 @@ async def update_complaint(request: Request, complaint_id: str):
         
         if user_category == "Super Administrator":
             can_update = True
+        if user_category == "Administrator" and is_complaint_visible_to_user(complaint, user_id):
+            can_update = True
         
         if property_id:
             properties = db.get_collection("properties")
@@ -836,12 +1007,19 @@ async def update_complaint(request: Request, complaint_id: str):
             complaint["cost"] = float(cost)
         
         if admin_comment is not None:
+            if admin_comment.strip() and admin_comment.strip() != (complaint.get("admin_comment") or "").strip():
+                complaint.setdefault("messages", []).append({
+                    "_id": new_id("cmsg"), "sender_id": user_id,
+                    "sender_name": f"{current_user.get('first_name', '')} {current_user.get('last_name', '')}".strip() or user_id,
+                    "role": "staff", "message": admin_comment.strip(), "created_at": datetime.now().isoformat(),
+                })
             complaint["admin_comment"] = admin_comment
         
         complaint["updated_at"] = datetime.now().isoformat()
         
         data = db.get_data()
         data["complaints"][complaint_index] = complaint
+        mark_complaint_treated(data, complaint_id, user_id)
         success = db.update_data(data)
         
         if success:
@@ -864,6 +1042,7 @@ async def update_complaint(request: Request, complaint_id: str):
                 
                 if admin_comment:
                     message += f"\n\nNote: {admin_comment}"
+                message += "\n\nTap to open the conversation and reply."
                 if complaint.get("cost", 0) > 0:
                     message += f"\n\n💰 Cost: ₦{complaint.get('cost', 0)}"
                 
@@ -976,9 +1155,16 @@ async def confirm_resolution(request: Request):
         else:
             complaint["status"] = "not_resolved"
         complaint["updated_at"] = datetime.now().isoformat()
+        complaint.setdefault("messages", []).append({
+            "_id": new_id("cmsg"), "sender_id": current_user.get("user_id"),
+            "sender_name": complaint.get("tenant_name") or current_user.get("user_id"), "role": "tenant",
+            "message": "Confirmed: the problem is resolved." if resolved else "The problem is NOT resolved yet.",
+            "created_at": datetime.now().isoformat(), "kind": "confirmation",
+        })
         
         data = db.get_data()
         data["complaints"][complaint_index] = complaint
+        mark_complaint_treated(data, complaint_id, current_user.get("user_id"))
         success = db.update_data(data)
         
         if success:

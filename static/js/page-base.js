@@ -648,7 +648,14 @@ function exportReport(reportType) {
                         conversations = (c && c.success && c.conversations) || [];
                     } catch (e) { /* fall back to the plain count */ }
                 }
-                updateNotificationDropdown(data.counts, conversations);
+                let complaintThreads = [];
+                if (data.counts.complaint_updates > 0) {
+                    try {
+                        const c = await fetch('/api/complaints/my_threads').then(r => r.json());
+                        complaintThreads = (c && c.success && c.threads) || [];
+                    } catch (e) { /* plain count only */ }
+                }
+                updateNotificationDropdown(data.counts, conversations, complaintThreads);
             }
         } catch (error) {
             console.error('Error fetching notification counts:', error);
@@ -656,7 +663,7 @@ function exportReport(reportType) {
     }
     
     // Update notification dropdown content - Role-based display
-    function updateNotificationDropdown(counts, conversations) {
+    function updateNotificationDropdown(counts, conversations, complaintThreads) {
         const list = document.getElementById('notificationList');
         if (!list) return;
         
@@ -731,6 +738,19 @@ function exportReport(reportType) {
             });
         }
 
+        // Complaints with news: tapping one opens its conversation
+        (complaintThreads || []).forEach(c => {
+            hasNotifications = true;
+            items.push({
+                icon: '🛠️',
+                title: `Complaint: ${c.subject || ''}`,
+                description: c.preview || 'New update',
+                badge: c.count,
+                class: 'unread-message',
+                complaint: c
+            });
+        });
+
         // Messages: one item per conversation; tapping it opens the chat
         if (conversations && conversations.length) {
             hasNotifications = true;
@@ -768,7 +788,9 @@ function exportReport(reportType) {
         let html = '';
         items.forEach(item => {
             html += `
-                <div class="notification-dropdown-item ${esc(item.class)}" role="button" tabindex="0" onclick="${item.chat
+                <div class="notification-dropdown-item ${esc(item.class)}" role="button" tabindex="0" onclick="${item.complaint
+                    ? `openComplaint('${escJs(item.complaint.complaint_id)}')`
+                    : item.chat
                     ? `openConversationFromBell('${escJs(item.chat.property_id)}', '${escJs(item.chat.with || '')}')`
                     : `handleNotificationClick('${escJs(item.action)}')`}">
                     <span class="icon">${esc(item.icon)}</span>

@@ -2000,6 +2000,7 @@ async function loadDashboardComplaints() {
                             ${esc(complaint.description.substring(0, 100))}${esc(complaint.description.length > 100 ? '...' : '')}
                         </div>
                         <div style="margin-top:0.5rem; display:flex; gap:0.5rem; flex-wrap:wrap;">
+                            <button type="button" class="btn btn-primary btn-sm" onclick="openComplaint('${escJs(complaint._id)}')"><i class="fas fa-comments" aria-hidden="true"></i> Conversation</button>
                             <a href="/complaints" class="btn-manage" style="padding:0.3rem 0.8rem; font-size:0.8rem; text-decoration:none; display:inline-block;">
                                 👁️ Manage
                             </a>
@@ -2047,3 +2048,30 @@ document.addEventListener('DOMContentLoaded', function() {
         loadDashboardComplaints();
     }
 });
+
+
+// ============================================
+// TENANT: their complaints, each opening its conversation
+// ============================================
+async function loadTenantComplaints() {
+    const box = document.getElementById('tenantComplaints');
+    if (!box) return;
+    const labels = { unattended: 'Waiting', contacted: 'Contacted', in_progress: 'In progress', completed: 'Completed: please confirm', resolved: 'Resolved', not_resolved: 'Not resolved' };
+    try {
+        const data = await fetch('/api/complaints/my').then(r => r.json());
+        const list = ((data.success && data.complaints) || []).slice().sort((a, b) => (b.updated_at || '').localeCompare(a.updated_at || ''));
+        if (!list.length) { box.innerHTML = '<p class="muted">No complaints. If something needs fixing, use Report a problem.</p>'; return; }
+        box.innerHTML = '<ul class="attention-list">' + list.slice(0, 8).map(c => `
+            <li class="attention-item">
+                <span class="attention-icon${c.status === 'completed' ? ' warning' : c.status === 'resolved' ? ' success' : ''}"><i class="fas fa-screwdriver-wrench" aria-hidden="true"></i></span>
+                <div class="attention-body">
+                    <p class="attention-title">${esc(c.subject)}</p>
+                    <p class="attention-meta">${esc(labels[c.status] || c.status)} · ${esc((c.messages || []).length)} message${(c.messages || []).length === 1 ? '' : 's'}</p>
+                </div>
+                <button type="button" class="btn btn-primary btn-sm" onclick="openComplaint('${escJs(c._id)}')">Conversation</button>
+            </li>`).join('') + '</ul>';
+    } catch (e) {
+        box.innerHTML = `<div class="alert alert-danger">Could not load complaints: ${esc(e.message)}</div>`;
+    }
+}
+document.addEventListener('DOMContentLoaded', loadTenantComplaints);

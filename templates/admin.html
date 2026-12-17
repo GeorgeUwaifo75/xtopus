@@ -108,6 +108,8 @@
         {% set with_user = (rd.thread_user or rd.sender) if (rd.thread_user or rd.sender) != user.user_id else "" %}
         <li data-chat-key="{{ rd.property_id }}|{{ rd.thread_user or rd.sender }}"><button type="button" class="timeline-link" onclick="openConversation('{{ rd.property_id | e }}', '{{ with_user | e }}')">
             <p style="white-space:pre-line;">{{ notification.message }}</p><span class="when">{{ notification.created_at | nicedate(true) }} · Tap to reply</span></button></li>
+        {% elif notification.type in ["complaint_assigned", "complaint_message", "complaint_updated", "complaint_completed", "complaint_escalated", "complaint_resolution_confirmed"] and rd.complaint_id %}
+        <li data-complaint-key="{{ rd.complaint_id }}"><button type="button" class="timeline-link" onclick="openComplaint('{{ rd.complaint_id | e }}')"><p style="white-space:pre-line;">{{ notification.message }}</p><span class="when">{{ notification.created_at | nicedate(true) }} · Tap to open</span></button></li>
         {% elif notification.type == "property_request" %}
         <li><a class="timeline-link" href="/dashboard#propertyRequests"><p style="white-space:pre-line;">{{ notification.message }}</p><span class="when">{{ notification.created_at | nicedate(true) }} · Tap to review</span></a></li>
         {% else %}

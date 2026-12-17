@@ -3408,7 +3408,16 @@ async def get_notification_counts(request: Request):
                                 if r.get("status") == "pending" and props_by_id.get(r.get("property_id"))
                                 and _is_staff(me, props_by_id[r["property_id"]], users))
 
-        total_notifications = pending_tenants + pending_payments + pending_agreements + unread_messages + role_requests + property_requests
+        # Complaints with news for this user (cleared by replying or confirming)
+        complaint_types = ("complaint_assigned", "complaint_message", "complaint_updated",
+                           "complaint_completed", "complaint_escalated", "complaint_resolution_confirmed")
+        complaint_updates = len({(n.get("related_data") or {}).get("complaint_id")
+                                 for n in chat_data.get("notifications", [])
+                                 if n.get("user_id") == user_id and n.get("type") in complaint_types
+                                 and not n.get("read") and not n.get("treated")
+                                 and (n.get("related_data") or {}).get("complaint_id")})
+
+        total_notifications = pending_tenants + pending_payments + pending_agreements + unread_messages + role_requests + property_requests + complaint_updates
         
         return JSONResponse({
             "success": True,
@@ -3419,6 +3428,7 @@ async def get_notification_counts(request: Request):
                 "unread_messages": unread_messages,
                 "role_requests": role_requests,
                 "property_requests": property_requests,
+                "complaint_updates": complaint_updates,
                 "total": total_notifications,
                 "user_role": user_category  # For debugging
             }
