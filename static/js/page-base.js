@@ -1265,3 +1265,65 @@ async function changeAccountType() {
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkSession(false); });
     window.addEventListener('focus', () => checkSession(false));
 })();
+
+
+// ============================================
+// LIVE UPDATES
+// New notifications arrive the moment they are created (Server-Sent Events
+// from /api/live/stream): the bell updates, a short message shows, and the
+// lists on the current page refresh. The browser reconnects by itself.
+// ============================================
+(function () {
+    if (!window.XT || !window.XT.loggedIn || !window.EventSource) return;
+    // Notifications that change what a tenant / user dashboard shows
+    const PAGE_CHANGING = /^(tenant_|agreement_|payment|rent_|tenancy|property_request_declined|role_upgrade|account_type_changed|permissions_changed)/;
+    const REFRESHERS = ['loadDashboardStats', 'loadPendingTenantRequests', 'loadPropertyRequests', 'loadRoleUpgradeRequests',
+                        'loadTenanciesNeedingAgreement', 'loadTenantComplaints', 'loadAdminComplaints', 'loadAgreementsList'];
+    let refreshTimer = null;
+
+    function refreshLists() {
+        clearTimeout(refreshTimer);
+        refreshTimer = setTimeout(() => {
+            if (typeof updateNotificationBadge === 'function') updateNotificationBadge();
+            REFRESHERS.forEach(name => { if (typeof window[name] === 'function') { try { window[name](); } catch (e) { /* ignore */ } } });
+        }, 300);
+    }
+
+    function refreshBar(text) {
+        if (document.getElementById('liveRefreshBar')) return;
+        const bar = document.createElement('div');
+        bar.id = 'liveRefreshBar';
+        bar.className = 'live-bar';
+        bar.setAttribute('role', 'status');
+        bar.innerHTML = `<span>${esc(text)}</span>
+            <button type="button" class="btn btn-primary btn-sm" onclick="location.reload()">Refresh</button>
+            <button type="button" class="btn btn-ghost btn-sm" aria-label="Dismiss" onclick="this.parentElement.remove()">×</button>`;
+        document.body.appendChild(bar);
+    }
+
+    function onNotification(e) {
+        let d;
+        try { d = JSON.parse(e.data); } catch (err) { return; }
+        refreshLists();
+        document.dispatchEvent(new CustomEvent('xt:notification', { detail: d }));
+        const msg = String(d.message || 'You have a new notification');
+        if (typeof showToast === 'function') showToast(msg.length > 160 ? msg.slice(0, 157) + '…' : msg, 'info');
+        const onDashboard = location.pathname === '/dashboard';
+        const tenantSide = ['User', 'Tenant'].includes(window.XT.userCategory);
+        if (onDashboard && tenantSide && PAGE_CHANGING.test(d.type || '')) {
+            refreshBar('Your dashboard has new information.');
+        }
+    }
+
+    let source = null;
+    function connect() {
+        if (source) source.close();
+        source = new EventSource('/api/live/stream');
+        source.addEventListener('notification', onNotification);
+        // A dropped connection reconnects automatically; when we come back
+        // after one, catch up on anything we missed
+        source.addEventListener('hello', () => { if (connect.seen) refreshLists(); connect.seen = true; });
+    }
+    connect();
+    window.addEventListener('pagehide', () => source && source.close());
+})();

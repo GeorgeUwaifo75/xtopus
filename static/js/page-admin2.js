@@ -981,15 +981,21 @@ async function assignTenantToProperty() {
         const data = await response.json();
         
         if (data.success) {
-            resultDiv.innerHTML = `
-                <div class="alert alert-success">✅ ${esc(data.message)}</div>
-                <p style="margin-top:0.5rem;">The administrator will review and approve your request.</p>
-            `;
+            resultDiv.innerHTML = data.auto_approved
+                ? `<div class="alert alert-success">${esc(data.message)}</div>`
+                : `<div class="alert alert-success">${esc(data.message)}</div>
+                   <p style="margin-top:0.5rem;">The property's administrator will review and approve it.</p>`;
             document.getElementById('assignTenantUserId').value = '';
             document.getElementById('assignPropertyId').value = '';
             document.getElementById('rentalStartDate').value = '';
             document.getElementById('rentalEndDate').value = '';
-            showToast('✅ Tenant request submitted for approval!', 'success');
+            showToast(data.auto_approved ? 'Tenant assigned' : 'Tenant request submitted for approval', 'success');
+            if (data.auto_approved) {
+                if (typeof loadPendingTenantRequests === 'function') loadPendingTenantRequests();
+                if (typeof loadTenanciesNeedingAgreement === 'function') loadTenanciesNeedingAgreement();
+                if (typeof loadDashboardStats === 'function') loadDashboardStats();
+                if (data.tenancy) showTenancyNextStep(data.tenancy);
+            }
             // Refresh dropdowns
             loadUsersForDropdown();
             loadAvailableProperties();

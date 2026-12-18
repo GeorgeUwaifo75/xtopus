@@ -433,6 +433,28 @@ async def dashboard(request: Request):
     
     return templates.TemplateResponse(dashboard_template, context)
 
+@app.get("/api/live/stream")
+async def live_stream(request: Request):
+    """Server-Sent Events: new notifications for the signed-in user, as they happen."""
+    from security import security
+    from fastapi.responses import StreamingResponse
+    import live
+    token = request.cookies.get("session_token")
+    user = security.get_current_user(token) if token else None
+    if not user:
+        return JSONResponse(status_code=401, content={"success": False, "detail": "Not authenticated"})
+    return StreamingResponse(
+        live.stream(request, user.get("user_id")),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache, no-transform",
+            "X-Accel-Buffering": "no",      # don't let proxies hold events back
+            "Content-Encoding": "identity",  # keeps GZipMiddleware from buffering the stream
+            "Connection": "keep-alive",
+        },
+    )
+
+
 @app.get("/buildings-properties", response_class=HTMLResponse)
 async def buildings_properties_page(request: Request):
     """Buildings & Properties: edit or delete what you created, or what people

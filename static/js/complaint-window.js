@@ -116,4 +116,10 @@
     };
 
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && currentId) close(); });
+
+    // News on the open complaint shows up straight away
+    document.addEventListener('xt:notification', e => {
+        const rd = (e.detail || {}).related_data || {};
+        if (currentId && rd.complaint_id === currentId) load().catch(() => {});
+    });
 })();

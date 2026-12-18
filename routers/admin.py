@@ -273,13 +273,14 @@ async def request_tenant_assignment(request: Request):
             )
         
         
-        # After getting current_user, add this usage check:
+        # Plan limits are the landlord's: count tenants assigned by the whole team
         user_id = current_user.get("user_id")
-        payment_status = current_user.get("payment_status", "free")
-        
-        # Count existing tenants assigned by this user
         users = db.get_collection("users")
-        existing_tenants = [u for u in users if u.get("tenant_assigned_by") == user_id and u.get("user_category") == "Tenant"]
+        owner_id = team_owner_id(user_id, users)
+        owner = next((u for u in users if u.get("user_id") == owner_id), current_user)
+        payment_status = "paid" if user_category == "Super Administrator" else owner.get("payment_status", "free")
+        existing_tenants = [u for u in users if u.get("user_category") == "Tenant"
+                            and u.get("tenant_assigned_by") and team_owner_id(u.get("tenant_assigned_by"), users) == owner_id]
         
         # Check if free user has reached limit
         if payment_status != "paid" and len(existing_tenants) >= 1:
@@ -306,6 +307,19 @@ async def request_tenant_assignment(request: Request):
                 content={"success": False, "detail": "Property not found"}
             )
         
+        # Only the property's own team (or the Super Admin) can assign tenants to it
+        if not is_property_staff_check(current_user, property_item, users):
+            return JSONResponse(
+                status_code=403,
+                content={"success": False, "detail": "You can only assign tenants to properties your team manages"}
+            )
+        # An Administrator assigning to a property they manage approves it there and then
+        # (Approval needs the rental dates; without them the assignment waits as a
+        # normal request, to be completed from Tenant requests.)
+        implicit = bool(rental_start_date and rental_end_date) and (
+            user_category == "Super Administrator" or (
+                user_category == "Administrator" and _can_manage_property(current_user, property_item, users)))
+
         # Check if property is available
         if not property_item.get("available", True):
             return JSONResponse(
@@ -363,7 +377,22 @@ async def request_tenant_assignment(request: Request):
         close_property_requests(data, target_user_id, property_id, "accepted", current_user.get("user_id"))
 
         success = db.update_data(data)
-        
+
+        if success and implicit:
+            # No approval step: approve now and report the result (with the next step: the agreement)
+            result = await decide_tenant_request(current_user, request_id, "approve", rental_start_date, rental_end_date)
+            try:
+                payload = json.loads(result.body)
+            except Exception:
+                payload = {}
+            if result.status_code == 200 and payload.get("success"):
+                payload["auto_approved"] = True
+                payload["request_id"] = request_id
+                payload["message"] = (f"{payload.get('user', {}).get('user_id', target_user_id)} is now the tenant of "
+                                      f"'{property_item.get('name')}'. Next, set up their tenancy agreement.")
+                return JSONResponse(payload)
+            return result
+
         if success:
             # Administrators who manage this property (not every administrator on the platform)
             admins = [u for u in users if u.get("user_category") == "Administrator"
@@ -1542,19 +1571,26 @@ async def approve_tenant_request(request: Request):
                 status_code=401,
                 content={"success": False, "detail": "Not authenticated"}
             )
-        
+        body = await request.json()
+        return await decide_tenant_request(current_user, body.get("request_id"), body.get("action"),
+                                           body.get("rental_start_date"), body.get("rental_end_date"), body)
+    except Exception as e:
+        logger.error(f"Error approving tenant request: {e}")
+        return JSONResponse(status_code=500, content={"success": False, "detail": str(e)})
+
+
+async def decide_tenant_request(current_user: dict, request_id, action, rental_start_date, rental_end_date, body=None):
+    """Approve or reject a pending tenant request. Used by the Approve / Reject
+    buttons, and straight away when an Administrator assigns a tenant to a
+    property they manage (implicit approval)."""
+    body = body or {}
+    try:
         category = current_user.get("user_category", "")
         if category not in ["Super Administrator", "Administrator"]:
             return JSONResponse(
                 status_code=403,
                 content={"success": False, "detail": "Only Administrators can approve tenant requests"}
             )
-        
-        body = await request.json()
-        request_id = body.get("request_id")
-        action = body.get("action")  # "approve" or "reject"
-        rental_start_date = body.get("rental_start_date")
-        rental_end_date = body.get("rental_end_date")
         
         if not request_id or not action:
             return JSONResponse(
@@ -5075,6 +5111,16 @@ APPROVAL_HIERARCHY = {
     "Sub-Administrator": ["Administrator", "Super Administrator"],
     "Administrator": ["Super Administrator"],
 }
+
+
+def is_property_staff_check(user, property_item, users):
+    """May this user assign tenants to the property? Its management chain, or
+    anyone on the same landlord's team (Sub-Administrators and Agents can
+    request assignments for their landlord's properties)."""
+    from access import is_property_staff
+    if user.get("user_category") == "Super Administrator" or is_property_staff(user, property_item, users):
+        return True
+    return team_owner_id(user.get("user_id"), users) == team_owner_id(property_item.get("created_by"), users)
 
 
 def can_approve_role(approver_category: str, requested_role: str) -> bool:

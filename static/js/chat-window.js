@@ -110,4 +110,10 @@
     };
 
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && current) close(); });
+
+    // A reply in the open conversation shows up straight away
+    document.addEventListener('xt:notification', e => {
+        const d = e.detail || {}, rd = d.related_data || {};
+        if (current && d.type === 'property_message' && rd.property_id === current.propertyId) load().catch(() => {});
+    });
 })();

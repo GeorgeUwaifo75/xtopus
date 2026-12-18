@@ -108,7 +108,17 @@ def create_notification(user_id: str, notification_type: str, message: str,
             "read": False,
             "created_at": datetime.now().isoformat(),
         })
-        return db.update_data(data)
+        saved = db.update_data(data)
+        if saved:
+            # Tell the user's open pages straight away
+            try:
+                from live import publish
+                note = data["notifications"][-1]
+                publish(user_id, {"event": "notification", "type": notification_type, "message": message,
+                                  "related_data": related_data or {}, "created_at": note["created_at"], "_id": note["_id"]})
+            except Exception as e:
+                logger.debug(f"Live update skipped: {e}")
+        return saved
     except Exception as e:
         logger.error(f"Could not create notification for {user_id}: {e}")
         return False
