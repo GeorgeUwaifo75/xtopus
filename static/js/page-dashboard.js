@@ -2075,3 +2075,30 @@ async function loadTenantComplaints() {
     }
 }
 document.addEventListener('DOMContentLoaded', loadTenantComplaints);
+
+
+// ============================================
+// SUB-ADMINISTRATOR: create an agent (needs the "create agents" permission)
+// ============================================
+document.getElementById('staffCreateAgentForm')?.addEventListener('submit', async function (e) {
+    e.preventDefault();
+    const out = document.getElementById('staffCreateAgentResult');
+    const button = this.querySelector('button[type="submit"]');
+    const body = Object.fromEntries(new FormData(this).entries());
+    body.username = body.user_id;
+    showButtonSpinner(button);
+    try {
+        const res = await fetch('/api/admin/create_agent', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+        });
+        const data = await res.json();
+        if (!data.success) throw new Error(data.detail || 'Could not create the agent');
+        this.reset();
+        out.innerHTML = `<div class="alert alert-success">${esc(data.message || 'Agent created')}</div>`;
+        showToast('Agent created', 'success');
+    } catch (err) {
+        out.innerHTML = `<div class="alert alert-danger">${esc(err.message)}</div>`;
+    } finally {
+        hideButtonSpinner(button);
+    }
+});

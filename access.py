@@ -66,6 +66,37 @@ def has_create_permission(user: dict, what: str) -> bool:
     return False
 
 
+PERMISSION_KEYS = ("can_create_buildings", "can_create_properties", "can_create_agents", "can_manage_tenants")
+PERMISSION_LABELS = {
+    "can_create_buildings": "create buildings",
+    "can_create_properties": "create properties",
+    "can_create_agents": "create agents",
+    "can_manage_tenants": "manage tenants",
+}
+
+
+def holds_permission(user: dict, key: str) -> bool:
+    if (user or {}).get("user_category") in ("Super Administrator", "Administrator"):
+        return True
+    default = key == "can_manage_tenants"
+    return bool(((user or {}).get("permissions") or {}).get(key, default))
+
+
+def can_edit_permissions(actor: dict, target: dict, users: list) -> bool:
+    """Staff permissions can be changed by the account that created the staff
+    member, by the landlord whose team they belong to, and by the Super Admin."""
+    if not actor or not target or target.get("user_category") not in STAFF_ROLES:
+        return False
+    if actor.get("user_id") == target.get("user_id"):
+        return False
+    if actor.get("user_category") == "Super Administrator":
+        return True
+    if target.get("created_by") == actor.get("user_id"):
+        return True
+    return (actor.get("user_category") == "Administrator"
+            and team_owner_id(target.get("user_id"), users) == actor.get("user_id"))
+
+
 def can_use_building(user: dict, building: dict, users: list) -> bool:
     """May this user add properties to the building? Super Admin: any. Others:
     buildings belonging to their own landlord's team."""

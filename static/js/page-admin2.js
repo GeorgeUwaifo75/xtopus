@@ -618,7 +618,7 @@ function displayUsers(users, filterType = 'all') {
                 <td style="padding:0.75rem;">
                     <span class="category-badge ${esc(badgeClass)}">
                         ${esc(category)}
-                    </span>
+                    </span>${permSummary(user)}
                 </td>
                 <td style="padding:0.75rem;">
                     <span style="color:${esc(statusColor)}; font-weight:500;">
@@ -636,6 +636,7 @@ function displayUsers(users, filterType = 'all') {
                                 style="background:var(--accent); color:white; border:none; padding:0.3rem 0.8rem; border-radius:4px; cursor:pointer; font-size:0.8rem;">
                             Manage
                         </button>
+                        ${permButton(user)}
                         ${canManage ? `
                         <button onclick="deleteUser('${escJs(user.user_id)}')" 
                                 style="background:var(--danger); color:white; border:none; padding:0.3rem 0.8rem; border-radius:4px; cursor:pointer; font-size:0.8rem;">
@@ -2303,7 +2304,7 @@ async function loadAllUsersForManagement() {
                         <td style="padding:0.75rem;">
                             <span class="category-badge ${esc(badgeClass)}">
                                 ${esc(category)}
-                            </span>
+                            </span>${permSummary(user)}
                         </td>
                         <td style="padding:0.75rem;">
                             <span style="color:${esc(statusColor)}; font-weight:500;">
@@ -2320,6 +2321,7 @@ async function loadAllUsersForManagement() {
                                 <button onclick="viewUserDetails('${escJs(user.user_id)}')" class="btn-view" style="padding:0.2rem 0.6rem; font-size:0.75rem;">
                                     👁️ View
                                 </button>
+                                ${permButton(user)}
                                 ${canDelete ? `
                                 <button onclick="deleteUserManagement('${escJs(user.user_id)}')" class="btn-delete" style="padding:0.2rem 0.6rem; font-size:0.75rem;">
                                     🗑️ Delete
@@ -3134,3 +3136,90 @@ async function loadTenanciesNeedingAgreement() {
     }
 }
 document.addEventListener('DOMContentLoaded', loadTenanciesNeedingAgreement);
+
+
+// ============================================
+// STAFF PERMISSIONS: add or remove after the account was created
+// ============================================
+const PERMISSION_FIELDS = [
+    ['can_create_buildings', 'Create buildings', 'Add buildings for your team'],
+    ['can_create_properties', 'Create properties', "Add properties to your team's buildings"],
+    ['can_create_agents', 'Create agents', 'Sub-Administrators only'],
+    ['can_manage_tenants', 'Manage tenants', 'Request tenant assignments and handle tenant matters'],
+];
+window._staffCache = window._staffCache || {};
+
+function _permOn(user, key) {
+    const p = user.permissions || {};
+    return key in p ? !!p[key] : key === 'can_manage_tenants';
+}
+
+function permSummary(user) {
+    if (!['Sub-Administrator', 'Agent'].includes(user.user_category)) return '';
+    const on = PERMISSION_FIELDS.filter(([k]) => _permOn(user, k) && !(k === 'can_create_agents' && user.user_category === 'Agent'))
+                                .map(([, label]) => label.toLowerCase());
+    return `<div class="muted perm-summary" data-perm-user="${esc(user.user_id)}" style="font-size:12px; margin-top:0.25rem;">${on.length ? 'Can: ' + esc(on.join(', ')) : 'No extra permissions'}</div>`;
+}
+
+function permButton(user) {
+    if (!user.can_edit_permissions) return '';
+    window._staffCache[user.user_id] = user;
+    return `<button type="button" class="btn btn-secondary btn-sm" onclick="openPermissions('${escJs(user.user_id)}')"><i class="fas fa-key" aria-hidden="true"></i>Permissions</button>`;
+}
+
+function openPermissions(userId) {
+    const user = window._staffCache[userId];
+    if (!user) return;
+    document.getElementById('permissionsDialog')?.remove();
+    const name = ((user.first_name || '') + ' ' + (user.last_name || '')).trim() || user.user_id;
+    const fields = PERMISSION_FIELDS.filter(([k]) => !(k === 'can_create_agents' && user.user_category === 'Agent'));
+    const overlay = document.createElement('div');
+    overlay.id = 'permissionsDialog';
+    overlay.className = 'xt-modal-overlay';
+    overlay.innerHTML = `
+        <div class="xt-modal" role="dialog" aria-modal="true" aria-labelledby="permTitle" style="max-width:480px;">
+            <h3 id="permTitle" style="margin:0 0 0.25rem;">Permissions for ${esc(name)}</h3>
+            <p class="muted" style="margin:0 0 1rem;">${esc(user.user_category)} · ${esc(user.user_id)}${user.created_by ? ' · created by ' + esc(user.created_by) : ''}</p>
+            <form id="permForm" class="stack">
+                ${fields.map(([k, label, hint]) => `
+                <label class="account-choice">
+                    <input type="checkbox" name="${k}" ${_permOn(user, k) ? 'checked' : ''}>
+                    <span><strong>${esc(label)}</strong><br><small>${esc(hint)}</small></span>
+                </label>`).join('')}
+                <p class="muted" style="margin:0;">Changes apply straight away; ${esc(user.first_name || user.user_id)} is notified.</p>
+                <div id="permResult"></div>
+                <div class="row" style="gap:0.5rem;">
+                    <button type="submit" class="btn btn-primary" style="flex:1;">Save permissions</button>
+                    <button type="button" class="btn btn-ghost" onclick="document.getElementById('permissionsDialog').remove()">Cancel</button>
+                </div>
+            </form>
+        </div>`;
+    document.body.appendChild(overlay);
+    overlay.addEventListener('click', e => { if (e.target === overlay) overlay.remove(); });
+    document.getElementById('permForm').addEventListener('submit', async function (e) {
+        e.preventDefault();
+        const permissions = {};
+        fields.forEach(([k]) => { permissions[k] = this.elements[k].checked; });
+        const button = this.querySelector('button[type="submit"]');
+        showButtonSpinner(button);
+        try {
+            const res = await fetch('/api/admin/update_staff_permissions', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ user_id: userId, permissions })
+            });
+            const data = await res.json();
+            if (!data.success) throw new Error(data.detail || 'Could not save');
+            user.permissions = data.permissions;
+            overlay.remove();
+            showToast(data.message, 'success');
+            // Update the summaries in place, so the list keeps its current filter
+            const fresh = permSummary(user);
+            document.querySelectorAll('.perm-summary').forEach(el => {
+                if (el.dataset.permUser === user.user_id) el.outerHTML = fresh;
+            });
+        } catch (err) {
+            document.getElementById('permResult').innerHTML = `<div class="alert alert-danger">${esc(err.message)}</div>`;
+            hideButtonSpinner(button);
+        }
+    });
+}

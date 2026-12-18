@@ -16,7 +16,7 @@ import base64
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
-from access import is_normal_account, NORMAL_ACCOUNT_MESSAGE, ACCOUNT_TYPES, team_owner_id, has_create_permission, can_use_building
+from access import is_normal_account, NORMAL_ACCOUNT_MESSAGE, ACCOUNT_TYPES, team_owner_id, has_create_permission, can_use_building, can_edit_permissions, holds_permission, PERMISSION_KEYS, PERMISSION_LABELS
 from regions import validate_location, DEFAULT_COUNTRY
 from database import db, new_id
 from security import security, public_user
@@ -732,10 +732,10 @@ async def create_agent(request: Request):
         
         # Check if user is Super Admin or Admin
         category = current_user.get("user_category", "")
-        if category not in ["Super Administrator", "Administrator"]:
+        if not holds_permission(current_user, "can_create_agents") or category not in ["Super Administrator", "Administrator", "Sub-Administrator"]:
             return JSONResponse(
                 status_code=403,
-                content={"success": False, "detail": "Only Administrators can create Agents"}
+                content={"success": False, "detail": "You don't have permission to create Agents. Ask your Administrator to allow it."}
             )
         
         # Get request data
@@ -2394,6 +2394,66 @@ Xtopus Team
 # ============================================
 # GET USERS LIST (With Tenant Status)
 # ============================================
+@router.post("/update_staff_permissions")
+async def update_staff_permissions(request: Request):
+    """Add or remove permissions on a Sub-Administrator or Agent account."""
+    try:
+        current_user = get_current_user(request)
+        if not current_user:
+            return JSONResponse(status_code=401, content={"success": False, "detail": "Not authenticated"})
+        body = await request.json()
+        data = db.get_data()
+        users = data.get("users", [])
+        target = next((u for u in users if u.get("user_id") == body.get("user_id")), None)
+        if not target:
+            return JSONResponse(status_code=404, content={"success": False, "detail": "User not found"})
+        if target.get("user_category") not in ("Sub-Administrator", "Agent"):
+            return JSONResponse(status_code=400, content={"success": False,
+                "detail": "Permissions apply to Sub-Administrator and Agent accounts only"})
+        me = next((u for u in users if u.get("user_id") == current_user.get("user_id")), current_user)
+        if not can_edit_permissions(me, target, users):
+            return JSONResponse(status_code=403, content={"success": False,
+                "detail": "Only the account that created this user, their Administrator or the Super Administrator can change these permissions"})
+
+        requested = body.get("permissions") or {}
+        old = dict(target.get("permissions") or {})
+        new = {}
+        for key in PERMISSION_KEYS:
+            value = bool(requested.get(key, old.get(key, key == "can_manage_tenants")))
+            if key == "can_create_agents" and target.get("user_category") == "Agent":
+                value = False  # Agents can't create other users
+            # Nobody can hand out a permission they don't hold themselves
+            if value and not old.get(key) and not holds_permission(me, key):
+                return JSONResponse(status_code=403, content={"success": False,
+                    "detail": f"You can't grant '{PERMISSION_LABELS[key]}' because you don't have it yourself"})
+            new[key] = value
+
+        target["permissions"] = new
+        target["permissions_updated_by"] = me.get("user_id")
+        target["permissions_updated_at"] = datetime.now().isoformat()
+        target["updated_at"] = target["permissions_updated_at"]
+        if not db.update_data(data):
+            return JSONResponse(status_code=500, content={"success": False, "detail": "Could not save the permissions"})
+
+        added = [PERMISSION_LABELS[k] for k in PERMISSION_KEYS if new[k] and not old.get(k, k == "can_manage_tenants")]
+        removed = [PERMISSION_LABELS[k] for k in PERMISSION_KEYS if not new[k] and old.get(k, k == "can_manage_tenants")]
+        if added or removed:
+            parts = []
+            if added:
+                parts.append("you can now " + ", ".join(added))
+            if removed:
+                parts.append("you can no longer " + ", ".join(removed))
+            create_notification(target["user_id"], "permissions_changed",
+                                f"{me.get('user_id')} changed your permissions: " + "; ".join(parts) + ". Reload your dashboard to see the change.",
+                                {"permissions": new})
+        logger.info(f"Permissions of {target['user_id']} changed by {me.get('user_id')}: +{added} -{removed}")
+        return JSONResponse({"success": True, "permissions": new,
+                             "message": f"Permissions updated for {target['user_id']}" if (added or removed) else "No changes"})
+    except Exception as e:
+        logger.error(f"Error updating permissions: {e}")
+        return JSONResponse(status_code=500, content={"success": False, "detail": "Failed to update permissions"})
+
+
 @router.get("/get_users")
 async def get_users_list(request: Request):
     """Get list of all users with full details for management"""
@@ -2450,6 +2510,8 @@ async def get_users_list(request: Request):
                 "created_at": u.get("created_at"),
                 "last_login": u.get("last_login"),
                 "created_by": u.get("created_by", ""),
+                "permissions": u.get("permissions") if u.get("user_category") in ("Sub-Administrator", "Agent") else None,
+                "can_edit_permissions": can_edit_permissions(current_user, u, users),
                 "rent_amount": u.get("rent_amount", 0),
                 "payment_reference": u.get("offline_payment_reference") or u.get("payment_reference", "")
             })
