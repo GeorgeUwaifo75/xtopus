@@ -1982,7 +1982,7 @@ async def _submit_offline_payment_notice(current_user: dict, payment_reference: 
         if property_item:
             recipients.add(property_item.get("created_by"))
         recipients |= {u.get("user_id") for u in users if u.get("user_category") == "Super Administrator"}
-        message = f"💰 {user_id} reports an offline rent payment of ₦{target_user.get('rent_amount', 0)} (ref: {payment_reference}). Please verify before activating."
+        message = f"💰 {user_id} reports an offline rent payment of ₦{float(target_user.get('rent_amount') or 0):,.0f} (ref: {payment_reference}). Please verify before activating."
         kind = "payment_confirmed_pending"
     else:
         recipients = {u.get("user_id") for u in users if u.get("user_category") == "Super Administrator"}
@@ -2193,6 +2193,61 @@ async def notify_payment_made(request: Request):
     except Exception as e:
         logger.error(f"Error in notify_payment_made: {e}")
         return JSONResponse(status_code=500, content={"success": False, "detail": "Failed to submit payment notice"})
+
+
+# ============================================
+# RENT PAYMENTS AWAITING VERIFICATION (Admin)
+# ============================================
+def rent_payments_awaiting(current_user: dict, data: dict) -> list:
+    """Tenants on properties this Administrator manages whose rent is not yet
+    verified. Reported (offline) payments come first: those are the ones
+    waiting on the administrator."""
+    if current_user.get("user_category") not in ["Super Administrator", "Administrator"]:
+        return []
+    users = data.get("users", [])
+    properties = data.get("properties", [])
+    from routers.payments import tenant_agreement_signed
+    rows = []
+    for u in users:
+        if u.get("user_category") != "Tenant" or u.get("tenant_status") != "pending_payment":
+            continue
+        property_item = _find_property(properties, u.get("assigned_property_id"))
+        if not _can_manage_property(current_user, property_item, users):
+            continue
+        offline = u.get("offline_payment") or {}
+        reported = offline.get("kind") == "rent" and offline.get("status") == "awaiting_verification"
+        rows.append({
+            "user_id": u.get("user_id"),
+            "first_name": u.get("first_name", ""),
+            "last_name": u.get("last_name", ""),
+            "property_id": u.get("assigned_property_id"),
+            "property_name": (property_item or {}).get("name") or u.get("assigned_property_name", ""),
+            "rent_amount": u.get("rent_amount", 0),
+            "rental_start_date": u.get("rental_start_date", ""),
+            "rental_end_date": u.get("rental_end_date", ""),
+            "reported": reported,
+            "reference": offline.get("reference", "") if reported else "",
+            "reported_at": offline.get("submitted_at", "") if reported else "",
+            "agreement_signed": bool(tenant_agreement_signed(data, u.get("user_id"), u.get("assigned_property_id"))),
+        })
+    rows.sort(key=lambda r: (not r["reported"], r["reported_at"] or ""))
+    return rows
+
+
+@router.get("/pending_payments")
+async def get_pending_payments(request: Request):
+    try:
+        current_user = get_current_user(request)
+        if not current_user:
+            return JSONResponse(status_code=401, content={"success": False, "detail": "Not authenticated"})
+        if current_user.get("user_category") not in ["Super Administrator", "Administrator"]:
+            return JSONResponse(status_code=403, content={"success": False, "detail": "Access denied"})
+        rows = rent_payments_awaiting(current_user, db.get_data())
+        return JSONResponse({"success": True, "payments": rows,
+                             "reported": sum(1 for r in rows if r["reported"]), "count": len(rows)})
+    except Exception as e:
+        logger.error(f"Error listing pending payments: {e}")
+        return JSONResponse(status_code=500, content={"success": False, "detail": "Could not load pending payments"})
 
 
 # ============================================
@@ -3103,7 +3158,8 @@ async def get_admin_dashboard_stats(request: Request):
         pending_tenants = [u for u in users if u.get("tenant_status") == "pending" and u.get("user_category") != "Tenant"]
         
         # Count pending payments (users with tenant_status='pending_payment')
-        pending_payments = [u for u in users if u.get("tenant_status") == "pending_payment" and u.get("user_category") == "Tenant"]
+        # Reported rent payments on properties this administrator manages
+        pending_payments = [r for r in rent_payments_awaiting(current_user, db.get_data()) if r["reported"]]
         
         # Count tenants who have paid but still need to sign their agreement
         pending_agreements = [u for u in users if u.get("tenant_status") == "pending_agreement" and u.get("user_category") == "Tenant"]
@@ -3523,11 +3579,8 @@ async def get_notification_counts(request: Request):
                     pending_tenant_ids.add(u.get("user_id"))
             pending_tenants = len(pending_tenant_ids)
             
-            pending_payment_ids = set()
-            for u in users:
-                if u.get("user_category") == "Tenant" and u.get("tenant_status") == "pending_payment":
-                    pending_payment_ids.add(u.get("user_id"))
-            pending_payments = len(pending_payment_ids)
+            # Reported rent payments on properties this administrator manages
+            pending_payments = sum(1 for r in rent_payments_awaiting(current_user, chat_data) if r["reported"])
             
             pending_agreement_ids = set()
             for u in users:

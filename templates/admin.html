@@ -131,6 +131,18 @@ function openModule(id, el) {
     else if (panel) panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
     setSidebarActive(el || null);
 }
+// Bring a dashboard section into view. (Setting location.hash does nothing
+// when the address already ends in that hash, which made buttons look dead.)
+function goToSection(id) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (el.style.display === 'none' && typeof toggleModule === 'function') toggleModule(id);
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (location.hash !== '#' + id) history.replaceState(null, '', '#' + id);
+    el.classList.remove('flash-target'); void el.offsetWidth; el.classList.add('flash-target');
+    const link = document.querySelector(`.app-sidebar .sidebar-link[href="#${id}"]`);
+    if (link) setSidebarActive(link);
+}
 function setNavCount(id, n) {
     const el = document.getElementById(id);
     if (!el) return;
@@ -195,13 +207,13 @@ async function loadDashboardStats() {
 
     const items = [];
     const plural = (x, one, many) => `${x} ${x === 1 ? one : many}`;
-    if (needAgreement) items.push(attentionItem('fa-file-signature', 'warning', plural(needAgreement, 'approved tenant needs an agreement', 'approved tenants need an agreement'), 'Attach them to an agreement or create one so they can sign and pay', 'Set up', "location.hash='needsAgreement'"));
-    if (propertyRequests) items.push(attentionItem('fa-house-user', '', plural(propertyRequests, 'property request', 'property requests'), 'People asking to rent one of your properties', 'Review', "location.hash='propertyRequests'"));
-    if (roleRequests) items.push(attentionItem('fa-user-shield', '', plural(roleRequests, 'role request to decide', 'role requests to decide'), 'Users asking to become an Agent, Sub-Admin or Administrator', 'Review', "location.hash='roleRequests'"));
-    if (n('pending_tenants')) items.push(attentionItem('fa-user-plus', '', plural(n('pending_tenants'), 'tenant request to review', 'tenant requests to review'), 'Approve with rental dates, or decline', 'Review', "location.hash='tenantRequests'"));
-    if (n('pending_payments')) items.push(attentionItem('fa-money-check', 'success', plural(n('pending_payments'), 'payment to verify', 'payments to verify'), 'Check the reference, then activate the tenancy', 'Verify', "location.hash='pendingPayments'"));
-    if (escalated) items.push(attentionItem('fa-triangle-exclamation', 'danger', plural(escalated, 'complaint escalated to you', 'complaints escalated to you'), 'Unattended for 3 days or more', 'Open', "location.hash='complaints'"));
-    if (unattended) items.push(attentionItem('fa-screwdriver-wrench', 'warning', plural(unattended, 'complaint not yet attended', 'complaints not yet attended'), 'They escalate after 3 days', 'Open', "location.hash='complaints'"));
+    if (needAgreement) items.push(attentionItem('fa-file-signature', 'warning', plural(needAgreement, 'approved tenant needs an agreement', 'approved tenants need an agreement'), 'Attach them to an agreement or create one so they can sign and pay', 'Set up', "goToSection('needsAgreement')"));
+    if (propertyRequests) items.push(attentionItem('fa-house-user', '', plural(propertyRequests, 'property request', 'property requests'), 'People asking to rent one of your properties', 'Review', "goToSection('propertyRequests')"));
+    if (roleRequests) items.push(attentionItem('fa-user-shield', '', plural(roleRequests, 'role request to decide', 'role requests to decide'), 'Users asking to become an Agent, Sub-Admin or Administrator', 'Review', "goToSection('roleRequests')"));
+    if (n('pending_tenants')) items.push(attentionItem('fa-user-plus', '', plural(n('pending_tenants'), 'tenant request to review', 'tenant requests to review'), 'Approve with rental dates, or decline', 'Review', "goToSection('tenantRequests')"));
+    if (n('pending_payments')) items.push(attentionItem('fa-money-check', 'success', plural(n('pending_payments'), 'payment to verify', 'payments to verify'), 'Tenants have reported paying rent: check the reference, then activate', 'Verify', "openPaymentsToVerify()"));
+    if (escalated) items.push(attentionItem('fa-triangle-exclamation', 'danger', plural(escalated, 'complaint escalated to you', 'complaints escalated to you'), 'Unattended for 3 days or more', 'Open', "goToSection('complaints')"));
+    if (unattended) items.push(attentionItem('fa-screwdriver-wrench', 'warning', plural(unattended, 'complaint not yet attended', 'complaints not yet attended'), 'They escalate after 3 days', 'Open', "goToSection('complaints')"));
     if (n('pending_agreements')) items.push(attentionItem('fa-file-signature', '', plural(n('pending_agreements'), 'agreement awaiting signature', 'agreements awaiting signature'), 'Tenancies activate once signed and paid', 'View', "openModule('agreementsModule')"));
     if (n('new_messages')) items.push(attentionItem('fa-comment', '', plural(n('new_messages'), 'unread message', 'unread messages'), 'From prospects and tenants', 'Read', "toggleNotificationDropdown(event)"));
 

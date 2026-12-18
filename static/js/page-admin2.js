@@ -1139,118 +1139,127 @@ async function rejectTenantRequest(requestId) {
 }
 
 // ============================================
-// LOAD PENDING PAYMENTS (For Admins)
+// RENT PAYMENTS TO VERIFY (For Admins)
 // ============================================
+window._pendingPayments = {};
+
+function _naira(n) { return '₦' + Number(n || 0).toLocaleString(); }
+
 async function loadPendingPayments() {
     const container = document.getElementById('pendingPaymentsContainer');
-    if (!container) return;
-    
-    container.innerHTML = `
-        <div class="loading-placeholder">
-            <div class="spinner-mini"></div>
-            Loading pending payments...
-        </div>
-    `;
-    
+    if (!container) return [];
+    if (!container.dataset.loaded) {
+        container.innerHTML = '<div class="loading-placeholder"><div class="spinner-mini"></div>Loading pending payments...</div>';
+    }
     try {
-        const response = await fetch('/api/admin/get_users');
-        const data = await response.json();
-        
-        if (data.success) {
-            // Filter users with pending_payment status
-            const pendingPayments = data.users.filter(u => 
-                u.user_category === 'Tenant' && 
-                u.tenant_status === 'pending_payment'
-            );
-            
-            if (pendingPayments.length === 0) {
-                container.innerHTML = '<p style="color:var(--muted);">No pending payment confirmations at this time.</p>';
-                return;
-            }
-            
-            let html = '<div style="margin-top:0.5rem;">';
-            pendingPayments.forEach(user => {
-                html += `
-                    <div style="border:1px solid var(--warning); padding:1rem; border-radius:8px; margin-bottom:0.5rem; background:var(--warning-tint);">
-                        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap;">
-                            <div>
-                                <strong style="color:var(--accent);">${esc(user.user_id)}</strong>
-                                <span style="margin-left:0.75rem;">${esc(user.first_name)} ${esc(user.last_name)}</span>
-                                <br>
-                                <small style="color:var(--muted);">
-                                    Rent: ₦${esc(user.rent_amount || 0)} | 
-                                    ${esc(user.rental_start_date)} to ${esc(user.rental_end_date)}
-                                </small>
-                                ${user.payment_reference ? `<br><small style="color:var(--accent);">Payment Ref: ${esc(user.payment_reference)}</small>` : ''}
-                            </div>
-                            <div style="display:flex; gap:0.5rem; margin-top:0.5rem;">
-                                <button onclick="verifyPaymentAndActivate('${escJs(user.user_id)}')" 
-                                        class="btn btn-primary" style="background:var(--success); font-size:0.85rem;">
-                                    ✅ Verify & Activate
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                `;
-            });
-            html += '</div>';
-            container.innerHTML = html;
+        const data = await fetch('/api/admin/pending_payments').then(r => r.json());
+        if (!data.success) throw new Error(data.detail || 'Could not load pending payments');
+        container.dataset.loaded = '1';
+        window._pendingPayments = {};
+        data.payments.forEach(p => { window._pendingPayments[p.user_id] = p; });
+        if (!data.payments.length) {
+            container.innerHTML = '<p style="color:var(--muted);">No rent payments waiting for verification.</p>';
+            return [];
         }
+        container.innerHTML = '<div style="margin-top:0.5rem;">' + data.payments.map(p => `
+            <div class="pay-verify-card" data-user="${esc(p.user_id)}" style="border:1px solid ${p.reported ? 'var(--success)' : 'var(--border)'}; padding:1rem; border-radius:8px; margin-bottom:0.5rem; background:${p.reported ? 'var(--success-tint, var(--warning-tint))' : 'transparent'};">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
+                    <div>
+                        <strong style="color:var(--accent);">${esc(p.user_id)}</strong>
+                        <span style="margin-left:0.5rem;">${esc(p.first_name)} ${esc(p.last_name)}</span>
+                        <br><small style="color:var(--muted);">${esc(p.property_name || '')} · Rent ${esc(_naira(p.rent_amount))} · ${esc(p.rental_start_date)} to ${esc(p.rental_end_date)}</small>
+                        <br>${p.reported
+                            ? `<small style="color:var(--success);"><i class="fas fa-circle-check" aria-hidden="true"></i> Payment reported · ref <strong>${esc(p.reference)}</strong>${p.reported_at ? ' · ' + esc(new Date(p.reported_at).toLocaleString()) : ''}</small>`
+                            : '<small style="color:var(--muted);">No payment reported yet</small>'}
+                    </div>
+                    <button type="button" onclick="verifyPaymentAndActivate('${escJs(p.user_id)}')" class="btn ${p.reported ? 'btn-primary' : 'btn-secondary'} btn-sm">
+                        <i class="fas fa-money-check" aria-hidden="true"></i>${p.reported ? 'Verify &amp; activate' : 'Record payment'}
+                    </button>
+                </div>
+            </div>`).join('') + '</div>';
+        return data.payments;
     } catch (error) {
         console.error('Error loading pending payments:', error);
-        container.innerHTML = `<p style="color:var(--danger);">Error loading pending payments</p>`;
+        container.innerHTML = `<p style="color:var(--danger);">${esc(error.message || 'Error loading pending payments')} <button type="button" class="btn btn-ghost btn-sm" onclick="loadPendingPayments()">Try again</button></p>`;
+        return [];
     }
 }
 
+// "Verify" on the attention card: open the payment straight away when there
+// is only one, otherwise bring the list into view.
+async function openPaymentsToVerify() {
+    const rows = await loadPendingPayments();
+    const reported = rows.filter(r => r.reported);
+    if (reported.length === 1) return verifyPaymentAndActivate(reported[0].user_id);
+    if (typeof goToSection === 'function') goToSection('pendingPayments');
+}
+
 // ============================================
-// VERIFY PAYMENT AND ACTIVATE (Admin)
+// VERIFY PAYMENT AND ACTIVATE (Admin) - an in-page window, not browser
+// confirm/prompt boxes (browsers can silence those, which left the button
+// doing nothing)
 // ============================================
 async function verifyPaymentAndActivate(userId) {
-    if (!confirm(`Have you verified the payment from ${userId}? This will mark their payment as verified and activate their tenancy if their agreement has already been signed.`)) {
-        return;
-    }
-    
-    const paymentRef = prompt('Enter the payment reference or transaction ID to verify:');
-    if (!paymentRef) return;
-    
-    const container = document.getElementById('pendingPaymentsContainer');
-    
-    container.innerHTML = '<div style="color:var(--accent);">⏳ Processing activation...</div>';
-    
-    try {
-        const response = await fetch('/api/admin/verify_payment_and_activate', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                user_id: userId,
-                payment_reference: paymentRef
-            })
-        });
-        const data = await response.json();
-        
-        if (data.success) {
-            container.innerHTML = `
-                <div class="alert alert-success">✅ ${esc(data.message)}</div>
-            `;
-            showToast(
-                data.activated ? '✅ Tenant activated successfully!' : '📝 Payment verified - awaiting tenant signature.',
-                'success'
-            );
-            setTimeout(() => {
-                loadPendingPayments();
-                loadAllUsers();
-                loadPendingTenantRequests();
-            }, 2000);
-        } else {
-            container.innerHTML = `
-                <div class="alert alert-error">❌ ${esc(data.detail || 'Failed to activate')}</div>
-            `;
+    let p = window._pendingPayments[userId];
+    if (!p) { await loadPendingPayments(); p = window._pendingPayments[userId]; }
+    if (!p) { showToast('That payment is no longer waiting for verification.', 'info'); return; }
+    document.getElementById('payVerifyDialog')?.remove();
+    const name = ((p.first_name || '') + ' ' + (p.last_name || '')).trim() || p.user_id;
+    const overlay = document.createElement('div');
+    overlay.id = 'payVerifyDialog';
+    overlay.className = 'xt-modal-overlay';
+    overlay.innerHTML = `
+        <div class="xt-modal" role="dialog" aria-modal="true" aria-labelledby="payVerifyTitle" style="max-width:480px;">
+            <h3 id="payVerifyTitle" style="margin:0 0 0.25rem;">${p.reported ? 'Verify rent payment' : 'Record a rent payment'}</h3>
+            <p class="muted" style="margin:0 0 1rem;">${esc(name)} · ${esc(p.user_id)}</p>
+            <dl class="kv" style="display:grid; grid-template-columns:auto 1fr; gap:0.35rem 1rem; margin:0 0 1rem;">
+                <dt class="muted">Property</dt><dd style="margin:0;">${esc(p.property_name || '—')}</dd>
+                <dt class="muted">Rent</dt><dd style="margin:0;"><strong>${esc(_naira(p.rent_amount))}</strong></dd>
+                <dt class="muted">Period</dt><dd style="margin:0;">${esc(p.rental_start_date)} to ${esc(p.rental_end_date)}</dd>
+                <dt class="muted">Reported</dt><dd style="margin:0;">${p.reported ? esc(new Date(p.reported_at).toLocaleString()) : 'Not yet reported by the tenant'}</dd>
+                <dt class="muted">Agreement</dt><dd style="margin:0;">${p.agreement_signed ? 'Signed' : 'Not signed yet'}</dd>
+            </dl>
+            <form id="payVerifyForm" class="stack">
+                <label for="payVerifyRef">Payment reference</label>
+                <input id="payVerifyRef" name="ref" required maxlength="100" value="${esc(p.reference || '')}" placeholder="Bank or Paystack reference">
+                <p class="muted" style="margin:0;">Check that ${esc(_naira(p.rent_amount))} with this reference has reached your account. ${p.agreement_signed
+                    ? 'Verifying activates the tenancy.'
+                    : 'Verifying records the payment; the tenancy activates once ' + esc(p.first_name || p.user_id) + ' signs the agreement.'}</p>
+                <div id="payVerifyResult"></div>
+                <div class="row" style="gap:0.5rem;">
+                    <button type="submit" class="btn btn-primary" style="flex:1;"><i class="fas fa-circle-check" aria-hidden="true"></i>${p.agreement_signed ? 'Verify &amp; activate' : 'Verify payment'}</button>
+                    <button type="button" class="btn btn-ghost" onclick="document.getElementById('payVerifyDialog').remove()">Cancel</button>
+                </div>
+            </form>
+        </div>`;
+    document.body.appendChild(overlay);
+    overlay.addEventListener('click', e => { if (e.target === overlay) overlay.remove(); });
+    const input = document.getElementById('payVerifyRef');
+    input.focus();
+    document.getElementById('payVerifyForm').addEventListener('submit', async function (e) {
+        e.preventDefault();
+        const ref = input.value.trim();
+        if (!ref) return;
+        const button = this.querySelector('button[type="submit"]');
+        showButtonSpinner(button);
+        try {
+            const res = await fetch('/api/admin/verify_payment_and_activate', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ user_id: p.user_id, payment_reference: ref })
+            });
+            const data = await res.json();
+            if (!data.success) throw new Error(data.detail || 'Could not verify the payment');
+            overlay.remove();
+            showToast(data.activated ? `${name}'s tenancy is now active.` : 'Payment verified. Waiting for the tenant to sign the agreement.', 'success');
+            loadPendingPayments();
+            ['loadDashboardStats', 'loadAllUsers', 'loadAgreementsList', 'updateNotificationBadge'].forEach(fn => {
+                if (typeof window[fn] === 'function') { try { window[fn](); } catch (err) { /* ignore */ } }
+            });
+        } catch (err) {
+            document.getElementById('payVerifyResult').innerHTML = `<div class="alert alert-danger">${esc(err.message)}</div>`;
+            hideButtonSpinner(button);
         }
-    } catch (error) {
-        container.innerHTML = `
-            <div class="alert alert-error">❌ Error: ${esc(error.message)}</div>
-        `;
-    }
+    });
 }
 
 

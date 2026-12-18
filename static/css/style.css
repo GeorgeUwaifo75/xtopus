@@ -610,3 +610,7 @@ table { border-collapse: collapse; }
     .property-grid { grid-template-columns: 1fr; }
     h1 { font-size: 25px; }
 }
+
+/* Briefly highlight a section reached from a dashboard shortcut */
+@keyframes xtFlash { 0% { box-shadow: 0 0 0 3px var(--accent); } 100% { box-shadow: 0 0 0 0 transparent; } }
+.flash-target { animation: xtFlash 1.6s ease-out; }

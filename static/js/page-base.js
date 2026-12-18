@@ -812,9 +812,18 @@ function exportReport(reportType) {
         document.getElementById('notificationDropdown').classList.remove('show');
         
         // Navigate to the action URL
-        if (action && action !== '#') {
-            window.location.href = action;
+        if (!action || action === '#') return;
+        // Already on that page: jump to the section (assigning the same
+        // address again would do nothing).
+        const url = new URL(action, location.href);
+        if (url.pathname === location.pathname && url.hash) {
+            const id = url.hash.slice(1);
+            if (id === 'pendingPayments' && typeof openPaymentsToVerify === 'function') return openPaymentsToVerify();
+            if (typeof goToSection === 'function') return goToSection(id);
+            const el = document.getElementById(id);
+            if (el) return el.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }
+        window.location.href = action;
     }
     
     // Toggle notification dropdown
@@ -1277,7 +1286,7 @@ async function changeAccountType() {
     if (!window.XT || !window.XT.loggedIn || !window.EventSource) return;
     // Notifications that change what a tenant / user dashboard shows
     const PAGE_CHANGING = /^(tenant_|agreement_|payment|rent_|tenancy|property_request_declined|role_upgrade|account_type_changed|permissions_changed)/;
-    const REFRESHERS = ['loadDashboardStats', 'loadPendingTenantRequests', 'loadPropertyRequests', 'loadRoleUpgradeRequests',
+    const REFRESHERS = ['loadDashboardStats', 'loadPendingTenantRequests', 'loadPendingPayments', 'loadPropertyRequests', 'loadRoleUpgradeRequests',
                         'loadTenanciesNeedingAgreement', 'loadTenantComplaints', 'loadAdminComplaints', 'loadAgreementsList'];
     let refreshTimer = null;
 
