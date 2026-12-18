@@ -66,6 +66,34 @@ def has_create_permission(user: dict, what: str) -> bool:
     return False
 
 
+def superiors_of(user_id: Optional[str], users: list) -> list:
+    """The chain of accounts above a user: who created them, who created that
+    account, and so on (stops at the top or on a loop)."""
+    chain, seen = [], set()
+    u = next((x for x in users if x.get("user_id") == user_id), None)
+    while u and u.get("created_by") and u.get("created_by") not in seen:
+        seen.add(u["created_by"])
+        chain.append(u["created_by"])
+        u = next((x for x in users if x.get("user_id") == u["created_by"]), None)
+    return chain
+
+
+def can_modify_item(actor: dict, item: dict, users: list) -> bool:
+    """Edit / delete a building or property: its creator, any account above
+    the creator (their Sub-Administrator, their Administrator), or the Super
+    Administrator."""
+    if not actor or not item:
+        return False
+    if actor.get("user_category") == "Super Administrator":
+        return True
+    creator = item.get("created_by")
+    if not creator:
+        return False
+    if creator == actor.get("user_id"):
+        return True
+    return actor.get("user_id") in superiors_of(creator, users)
+
+
 PERMISSION_KEYS = ("can_create_buildings", "can_create_properties", "can_create_agents", "can_manage_tenants")
 PERMISSION_LABELS = {
     "can_create_buildings": "create buildings",
@@ -109,7 +137,8 @@ def can_use_building(user: dict, building: dict, users: list) -> bool:
 
 def can_manage_property(current_user: dict, property_item: dict, users: list) -> bool:
     """Super Admin: any property. Administrator: properties they created, or
-    created by an Agent / Sub-Admin they created."""
+    created by anyone below them (their Sub-Admins, and those Sub-Admins'
+    Agents)."""
     if not property_item or not current_user:
         return False
     category = current_user.get("user_category")
@@ -121,8 +150,7 @@ def can_manage_property(current_user: dict, property_item: dict, users: list) ->
     creator = property_item.get("created_by")
     if creator == uid:
         return True
-    creator_user = next((u for u in users if u.get("user_id") == creator), None)
-    return bool(creator_user and creator_user.get("created_by") == uid)
+    return uid in superiors_of(creator, users)
 
 
 def is_property_staff(current_user: dict, property_item: dict, users: list) -> bool:
@@ -134,8 +162,7 @@ def is_property_staff(current_user: dict, property_item: dict, users: list) -> b
     creator = property_item.get("created_by")
     if uid == creator or can_manage_property(current_user, property_item, users):
         return True
-    creator_user = next((u for u in users if u.get("user_id") == creator), None)
-    return bool(creator_user and creator_user.get("created_by") == uid)
+    return uid in superiors_of(creator, users)
 
 
 def managed_property_ids(current_user: dict, data: dict):

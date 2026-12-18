@@ -119,6 +119,31 @@ def photos_to_delete(old: dict, fresh: dict, bucket_name: str) -> list:
     return sorted(names)
 
 
+def delete_unused_photos(urls, data_after: dict) -> int:
+    """After a building or property is deleted: remove its photos from this
+    app's Firebase bucket, in the background, unless another record still
+    uses them. Returns how many were queued."""
+    bucket = _firebase_bucket()
+    if bucket is None:
+        return 0
+    still_used = _photo_urls(data_after)
+    names = sorted({n for n in (blob_name_from_url(u, bucket.name) for u in (urls or [])
+                                if isinstance(u, str) and u not in still_used) if n})
+    if not names:
+        return 0
+
+    def run():
+        for name in names:
+            try:
+                blob = bucket.blob(name)
+                if blob.exists():
+                    blob.delete()
+            except Exception as e:
+                logger.warning(f"Could not delete photo {name}: {e}")
+    threading.Thread(target=run, name="delete-photos", daemon=True).start()
+    return len(names)
+
+
 def _delete_photos(bucket, names, user_id):
     counts = {"deleted": 0, "already_gone": 0, "failed": 0}
     lock = threading.Lock()

@@ -16,7 +16,7 @@ import base64
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
-from access import is_normal_account, NORMAL_ACCOUNT_MESSAGE, ACCOUNT_TYPES, team_owner_id, has_create_permission, can_use_building, can_edit_permissions, holds_permission, PERMISSION_KEYS, PERMISSION_LABELS
+from access import is_normal_account, NORMAL_ACCOUNT_MESSAGE, ACCOUNT_TYPES, team_owner_id, has_create_permission, can_use_building, can_edit_permissions, holds_permission, PERMISSION_KEYS, PERMISSION_LABELS, can_modify_item
 from regions import validate_location, DEFAULT_COUNTRY
 from database import db, new_id
 from security import security, public_user
@@ -633,7 +633,7 @@ async def get_all_buildings(request: Request):
             )
         
         category = current_user.get("user_category", "")
-        if category not in ["Super Administrator", "Administrator"]:
+        if category not in ["Super Administrator", "Administrator", "Sub-Administrator", "Agent"]:
             return JSONResponse(
                 status_code=403,
                 content={"success": False, "detail": "Access denied"}
@@ -642,8 +642,10 @@ async def get_all_buildings(request: Request):
         buildings = db.get_collection("buildings")
         
         # If Administrator, only show buildings they created
-        if category == "Administrator":
-            buildings = [b for b in buildings if b.get("created_by") == current_user.get("user_id")]
+        if category != "Super Administrator":
+            # What this user may manage: their own, and their team's below them
+            all_users = db.get_collection("users")
+            buildings = [b for b in buildings if can_modify_item(current_user, b, all_users)]
         
         return JSONResponse({
             "success": True,
@@ -673,7 +675,7 @@ async def get_all_properties_with_occupants(request: Request):
             )
         
         category = current_user.get("user_category", "")
-        if category not in ["Super Administrator", "Administrator"]:
+        if category not in ["Super Administrator", "Administrator", "Sub-Administrator", "Agent"]:
             return JSONResponse(
                 status_code=403,
                 content={"success": False, "detail": "Access denied"}
@@ -691,8 +693,9 @@ async def get_all_properties_with_occupants(request: Request):
                 user_name_map[user_id] = full_name or user_id
         
         # If Administrator, only show properties they created
-        if category == "Administrator":
-            properties = [p for p in properties if p.get("created_by") == current_user.get("user_id")]
+        if category != "Super Administrator":
+            all_users = db.get_collection("users")
+            properties = [p for p in properties if can_modify_item(current_user, p, all_users)]
         
         # Add occupant names to each property
         for prop in properties:
@@ -1094,7 +1097,7 @@ async def delete_building(request: Request, building_id: str):
             )
         
         category = current_user.get("user_category", "")
-        if category not in ["Super Administrator", "Administrator"]:
+        if category not in ["Super Administrator", "Administrator", "Sub-Administrator", "Agent"]:
             return JSONResponse(
                 status_code=403,
                 content={"success": False, "detail": "Access denied"}
@@ -1115,12 +1118,11 @@ async def delete_building(request: Request, building_id: str):
             )
         
         # Check if user has permission to delete this building
-        if category == "Administrator":
-            if building.get("created_by") != current_user.get("user_id"):
-                return JSONResponse(
-                    status_code=403,
-                    content={"success": False, "detail": "You can only delete buildings you created"}
-                )
+        if not can_modify_item(current_user, building, db.get_collection("users")):
+            return JSONResponse(
+                status_code=403,
+                content={"success": False, "detail": "Only the person who created this building, someone above them, or the Super Administrator can delete it"}
+            )
         
         # Check if building has properties
         properties = db.get_collection("properties")
@@ -1140,6 +1142,8 @@ async def delete_building(request: Request, building_id: str):
         success = db.delete_collection_item("buildings", building_id)
         
         if success:
+            from routers.system import delete_unused_photos
+            delete_unused_photos(building.get("photos"), db.get_data())
             return JSONResponse({
                 "success": True,
                 "message": f"Building '{building.get('name')}' deleted successfully"
@@ -1173,7 +1177,7 @@ async def delete_property(request: Request, property_id: str):
             )
         
         category = current_user.get("user_category", "")
-        if category not in ["Super Administrator", "Administrator"]:
+        if category not in ["Super Administrator", "Administrator", "Sub-Administrator", "Agent"]:
             return JSONResponse(
                 status_code=403,
                 content={"success": False, "detail": "Access denied"}
@@ -1194,12 +1198,11 @@ async def delete_property(request: Request, property_id: str):
             )
         
         # Check if user has permission to delete this property
-        if category == "Administrator":
-            if property_item.get("created_by") != current_user.get("user_id"):
-                return JSONResponse(
-                    status_code=403,
-                    content={"success": False, "detail": "You can only delete properties you created"}
-                )
+        if not can_modify_item(current_user, property_item, db.get_collection("users")):
+            return JSONResponse(
+                status_code=403,
+                content={"success": False, "detail": "Only the person who created this property, someone above them, or the Super Administrator can delete it"}
+            )
         
         # Check if property is occupied
         if property_item.get("occupied_by"):
@@ -1207,14 +1210,46 @@ async def delete_property(request: Request, property_id: str):
                 status_code=400,
                 content={"success": False, "detail": "Cannot delete an occupied property. The tenant must be removed first."}
             )
-        
-        # Delete the property
-        success = db.delete_collection_item("properties", property_id)
+
+        data = db.get_data()
+        pid_set = {property_id, property_item.get("_id"), property_item.get("id")} - {None}
+        # A tenant on the way in (approved, signing or paying) also blocks deletion
+        incoming = [u.get("user_id") for u in data.get("users", [])
+                    if u.get("user_category") == "Tenant" and u.get("assigned_property_id") in pid_set]
+        if incoming:
+            return JSONResponse(status_code=400, content={"success": False,
+                "detail": f"Cannot delete: {', '.join(incoming)} is assigned to this property. End or move that tenancy first."})
+        if any(r.get("status") == "pending" and r.get("property_id") in pid_set for r in data.get("tenant_requests", [])):
+            return JSONResponse(status_code=400, content={"success": False,
+                "detail": "Cannot delete: a tenant request for this property is waiting for approval. Approve or reject it first."})
+
+        # Tidy up what only made sense with the property
+        data["properties"] = [p for p in data.get("properties", []) if p.get("_id") not in pid_set and p.get("id") not in pid_set]
+        removed_agreements = [a for a in data.get("agreements", []) if a.get("property_id") in pid_set and a.get("status") == "unassigned"]
+        data["agreements"] = [a for a in data.get("agreements", []) if a not in removed_agreements]
+        closed_requests = []
+        for r in data.get("property_requests", []):
+            if r.get("property_id") in pid_set and r.get("status") == "pending":
+                r.update({"status": "declined", "reason": "The property was removed", "decided_at": datetime.now().isoformat(),
+                          "decided_by": current_user.get("user_id")})
+                closed_requests.append(r)
+        success = db.update_data(data)
         
         if success:
+            for r in closed_requests:
+                create_notification(r["user_id"], "property_request_declined",
+                                    f"'{property_item.get('name')}' is no longer available, so your request was closed.",
+                                    {"property_id": property_id})
+            from routers.system import delete_unused_photos
+            delete_unused_photos(property_item.get("photos"), data)
+            extra = []
+            if removed_agreements:
+                extra.append(f"{len(removed_agreements)} unassigned agreement{'s' if len(removed_agreements) != 1 else ''} removed")
+            if closed_requests:
+                extra.append(f"{len(closed_requests)} pending request{'s' if len(closed_requests) != 1 else ''} closed")
             return JSONResponse({
                 "success": True,
-                "message": f"Property '{property_item.get('name')}' deleted successfully"
+                "message": f"Property '{property_item.get('name')}' deleted" + (f" ({'; '.join(extra)})" if extra else "")
             })
         else:
             return JSONResponse(
@@ -3962,7 +3997,7 @@ async def update_building(
         # buildings ended up with category="Administrator" instead of the actual
         # value the form submitted.
         user_category = current_user.get("user_category", "")
-        if user_category not in ["Super Administrator", "Administrator"]:
+        if user_category not in ["Super Administrator", "Administrator", "Sub-Administrator", "Agent"]:
             return JSONResponse(
                 status_code=403,
                 content={"success": False, "detail": "Access denied"}
@@ -3988,12 +4023,11 @@ async def update_building(
             )
         
         # Check if user has permission to edit this building
-        if user_category == "Administrator":
-            if building.get("created_by") != current_user.get("user_id"):
-                return JSONResponse(
-                    status_code=403,
-                    content={"success": False, "detail": "You can only edit buildings you created"}
-                )
+        if not can_modify_item(current_user, building, db.get_collection("users")):
+            return JSONResponse(
+                status_code=403,
+                content={"success": False, "detail": "Only the person who created this building, someone above them, or the Super Administrator can edit it"}
+            )
         
         # Update fields
         if name is not None:
@@ -4101,7 +4135,7 @@ async def update_property(
             )
         
         category = current_user.get("user_category", "")
-        if category not in ["Super Administrator", "Administrator"]:
+        if category not in ["Super Administrator", "Administrator", "Sub-Administrator", "Agent"]:
             return JSONResponse(
                 status_code=403,
                 content={"success": False, "detail": "Access denied"}
@@ -4127,12 +4161,11 @@ async def update_property(
             )
         
         # Check if user has permission to edit this property
-        if category == "Administrator":
-            if property_item.get("created_by") != current_user.get("user_id"):
-                return JSONResponse(
-                    status_code=403,
-                    content={"success": False, "detail": "You can only edit properties you created"}
-                )
+        if not can_modify_item(current_user, property_item, db.get_collection("users")):
+            return JSONResponse(
+                status_code=403,
+                content={"success": False, "detail": "Only the person who created this property, someone above them, or the Super Administrator can edit it"}
+            )
         
         # Check if property is occupied
         if property_item.get("occupied_by"):
@@ -4161,6 +4194,11 @@ async def update_property(
                     new_building = b
                     break
             
+            if not new_building:
+                return JSONResponse(status_code=404, content={"success": False, "detail": "Building not found"})
+            if not can_use_building(current_user, new_building, data.get("users", [])):
+                return JSONResponse(status_code=403, content={"success": False,
+                    "detail": "You can only move a property to one of your own team's buildings"})
             if new_building:
                 property_item["building_id"] = building_id
                 property_item["building_name"] = new_building.get("name")
@@ -4235,7 +4273,7 @@ async def get_building_details(request: Request, building_id: str):
             )
         
         category = current_user.get("user_category", "")
-        if category not in ["Super Administrator", "Administrator"]:
+        if category not in ["Super Administrator", "Administrator", "Sub-Administrator", "Agent"]:
             return JSONResponse(
                 status_code=403,
                 content={"success": False, "detail": "Access denied"}
@@ -4255,12 +4293,11 @@ async def get_building_details(request: Request, building_id: str):
             )
         
         # Check permission
-        if category == "Administrator":
-            if building.get("created_by") != current_user.get("user_id"):
-                return JSONResponse(
-                    status_code=403,
-                    content={"success": False, "detail": "You can only view buildings you created"}
-                )
+        if not can_modify_item(current_user, building, db.get_collection("users")):
+            return JSONResponse(
+                status_code=403,
+                content={"success": False, "detail": "Only the person who created this building, someone above them, or the Super Administrator can view it"}
+            )
         
         return JSONResponse({
             "success": True,
@@ -4290,7 +4327,7 @@ async def get_property_details_for_edit(request: Request, property_id: str):
             )
         
         category = current_user.get("user_category", "")
-        if category not in ["Super Administrator", "Administrator"]:
+        if category not in ["Super Administrator", "Administrator", "Sub-Administrator", "Agent"]:
             return JSONResponse(
                 status_code=403,
                 content={"success": False, "detail": "Access denied"}
@@ -4310,12 +4347,11 @@ async def get_property_details_for_edit(request: Request, property_id: str):
             )
         
         # Check permission
-        if category == "Administrator":
-            if property_item.get("created_by") != current_user.get("user_id"):
-                return JSONResponse(
-                    status_code=403,
-                    content={"success": False, "detail": "You can only view properties you created"}
-                )
+        if not can_modify_item(current_user, property_item, db.get_collection("users")):
+            return JSONResponse(
+                status_code=403,
+                content={"success": False, "detail": "Only the person who created this property, someone above them, or the Super Administrator can view it"}
+            )
         
         return JSONResponse({
             "success": True,

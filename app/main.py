@@ -357,6 +357,7 @@ async def dashboard(request: Request):
         context.update({
             "can_create_buildings": has_create_permission(user, "buildings"),
             "can_create_properties": has_create_permission(user, "properties"),
+            "manages_items": any(x.get("created_by") == user.get("user_id") for x in list(buildings) + list(all_properties)),
             "buildings": [b for b in buildings if team_owner_id(b.get("created_by"), team_users) == owner_id],
             "properties": all_properties,
             "all_properties": available_properties,  # Use available properties for display
@@ -381,6 +382,7 @@ async def dashboard(request: Request):
         context.update({
             "can_create_buildings": has_create_permission(user, "buildings"),
             "can_create_properties": has_create_permission(user, "properties"),
+            "manages_items": any(x.get("created_by") == user.get("user_id") for x in list(buildings) + list(all_properties)),
             "buildings": [b for b in buildings if team_owner_id(b.get("created_by"), team_users) == owner_id],
             "properties": agent_properties,
             "all_properties": available_properties,
