@@ -19,10 +19,8 @@
     <div class="sidebar-label">Manage</div>
     {% if user.user_category in ["Super Administrator", "Administrator"] or (user.user_category == "Sub-Administrator" and permissions.can_create_buildings) %}
     <button type="button" class="sidebar-link" onclick="openModule('buildingPropertyModule', this)"><i class="fas fa-plus" aria-hidden="true"></i>Add building / property</button>
-    <button type="button" class="sidebar-link" onclick="openModule('manageBuildingsModule', this)"><i class="fas fa-building" aria-hidden="true"></i>Buildings</button>
     {% endif %}
     {% if user.user_category in ["Super Administrator", "Administrator"] or (user.user_category == "Sub-Administrator" and permissions.can_create_properties) %}
-    <button type="button" class="sidebar-link" onclick="openModule('managePropertiesModule', this)"><i class="fas fa-door-open" aria-hidden="true"></i>Properties</button>
     {% endif %}
     <a href="#assignTenant" class="sidebar-link" onclick="setSidebarActive(this)"><i class="fas fa-key" aria-hidden="true"></i>Assign a tenant</a>
     <button type="button" class="sidebar-link" onclick="openModule('agreementsModule', this)"><i class="fas fa-file-signature" aria-hidden="true"></i>Agreements &amp; notices</button>
@@ -551,35 +549,7 @@ document.addEventListener('DOMContentLoaded', loadDashboardStats);
     </div>
     
 
-<!-- ======================================== -->
-<!-- MODULE 6: Manage Buildings -->
-<!-- ======================================== -->
-<div id="manageBuildingsModule" class="card section-card module-panel" style="display:none;">
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
-        <h3 style="margin:0;">Manage Buildings</h3>
-        <button onclick="toggleModule('manageBuildingsModule')" style="background:var(--danger); color:white; border:none; border-radius:50%; width:30px; height:30px; cursor:pointer; font-size:1.2rem;">×</button>
-    </div>
-    <p>View, edit, and delete buildings in the system.</p>
-    
-    <div id="buildingsListContainer" style="margin-top:1rem;">
-        <div style="color:var(--accent);">⏳ Loading buildings...</div>
-    </div>
-</div>
-
-<!-- ======================================== -->
-<!-- MODULE 7: Manage Properties -->
-<!-- ======================================== -->
-<div id="managePropertiesModule" class="card section-card module-panel" style="display:none;">
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
-        <h3 style="margin:0;">Manage Properties</h3>
-        <button onclick="toggleModule('managePropertiesModule')" style="background:var(--danger); color:white; border:none; border-radius:50%; width:30px; height:30px; cursor:pointer; font-size:1.2rem;">×</button>
-    </div>
-    <p>View, edit, and delete properties in the system.</p>
-    
-    <div id="propertiesListContainer" style="margin-top:1rem;">
-        <div style="color:var(--accent);">⏳ Loading properties...</div>
-    </div>
-</div>
+<!-- Manage buildings / properties moved to their own page: Coy Info > Buildings & Properties (/buildings-properties) -->
 
 <!-- ======================================== -->
 <!-- SYSTEM: Reset application (Super Administrator only) -->
@@ -809,7 +779,6 @@ document.addEventListener('DOMContentLoaded', loadDashboardStats);
 
 <script>window.XT_REGIONS = {{ COUNTRIES | tojson }}; window.XT_DEFAULT_COUNTRY = {{ DEFAULT_COUNTRY | tojson }};</script>
 <script src="/static/js/property-forms.js?v={{ asset_v }}"></script>
-<script src="/static/js/manage-items.js?v={{ asset_v }}"></script>
 <script src="/static/js/page-admin2.js?v={{ asset_v }}"></script>
 <script src="/static/js/role-requests.js?v={{ asset_v }}"></script>
 <script src="/static/js/property-requests.js?v={{ asset_v }}"></script>

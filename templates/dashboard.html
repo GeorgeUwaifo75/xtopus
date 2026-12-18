@@ -412,16 +412,7 @@
 {% endif %}
 {% endif %}
 
-{% if user.user_category in ["Sub-Administrator", "Agent"] and (can_create_buildings or can_create_properties or manages_items) %}
-<section class="card section-card" id="manageItems" aria-labelledby="manageItemsTitle">
-    <h2 id="manageItemsTitle">Your buildings &amp; properties</h2>
-    <p class="muted">Edit or delete what you created, and what people you created have added.</p>
-    <h3 style="margin-top:1rem;">Buildings</h3>
-    <div id="buildingsListContainer"><p class="muted">Loading…</p></div>
-    <h3 style="margin-top:1.5rem;">Properties</h3>
-    <div id="propertiesListContainer"><p class="muted">Loading…</p></div>
-</section>
-{% endif %}
+
 
 {% if user.user_category in ["Sub-Administrator", "Agent"] %}
 <!-- "Request property" requests from users -->
@@ -510,11 +501,9 @@
 </div>
 
 <script src="/static/js/page-dashboard.js?v={{ asset_v }}"></script>
-{% if can_create_buildings or can_create_properties or manages_items %}
+{% if can_create_buildings or can_create_properties %}
 <script>window.XT_REGIONS = {{ COUNTRIES | tojson }}; window.XT_DEFAULT_COUNTRY = {{ DEFAULT_COUNTRY | tojson }};</script>
 <script src="/static/js/property-forms.js?v={{ asset_v }}"></script>
-<script src="/static/js/manage-items.js?v={{ asset_v }}"></script>
-<script>document.addEventListener('DOMContentLoaded', function () { loadBuildingsForManagement(); loadPropertiesForManagement(); });</script>
 {% endif %}
 <script src="/static/js/role-requests.js?v={{ asset_v }}"></script>
 <script src="/static/js/property-requests.js?v={{ asset_v }}"></script>

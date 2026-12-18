@@ -621,6 +621,71 @@ async def get_tenant_requests(request: Request):
 # ============================================
 # GET ALL BUILDINGS (For Management)
 # ============================================
+@router.get("/manage_items")
+async def manage_items(request: Request, kind: str = "buildings", q: str = "", page: int = 1,
+                       per_page: int = 10, status: str = "all", building_id: str = ""):
+    """Buildings or properties the signed-in user may edit or delete (their own,
+    those created by people below them; everything for the Super Admin), with
+    search, filters and pagination. Used by the Buildings & Properties page."""
+    try:
+        current_user = get_current_user(request)
+        if not current_user:
+            return JSONResponse(status_code=401, content={"success": False, "detail": "Not authenticated"})
+        if current_user.get("user_category") not in ("Super Administrator", "Administrator", "Sub-Administrator", "Agent"):
+            return JSONResponse(status_code=403, content={"success": False, "detail": "Access denied"})
+        if kind not in ("buildings", "properties"):
+            return JSONResponse(status_code=400, content={"success": False, "detail": "kind must be buildings or properties"})
+        per_page = max(1, min(int(per_page or 10), 50))
+        data = db.get_data()
+        users = data.get("users", [])
+        names = {u.get("user_id"): (f"{u.get('first_name', '')} {u.get('last_name', '')}".strip() or u.get("user_id")) for u in users}
+        mine = [x for x in data.get(kind, []) if can_modify_item(current_user, x, users)]
+
+        if kind == "properties":
+            building_choices = {}
+            for prop in mine:
+                if prop.get("building_id"):
+                    building_choices[prop["building_id"]] = prop.get("building_name") or prop["building_id"]
+            if building_id:
+                mine = [x for x in mine if x.get("building_id") == building_id]
+            if status == "available":
+                mine = [x for x in mine if x.get("available", True) and not x.get("occupied_by")]
+            elif status == "let":
+                mine = [x for x in mine if x.get("occupied_by") or not x.get("available", True)]
+
+        terms = [t for t in (q or "").lower().split() if t]
+        if terms:
+            def haystack(x):
+                fields = ["name", "description", "address", "state", "country", "unit_type", "category",
+                          "building_name", "building_address", "building_state", "building_country", "occupied_by"]
+                text = " ".join(str(x.get(f) or "") for f in fields)
+                text += " " + names.get(x.get("occupied_by"), "") + " " + names.get(x.get("created_by"), "")
+                return text.lower()
+            mine = [x for x in mine if all(t in haystack(x) for t in terms)]
+
+        mine.sort(key=lambda x: x.get("created_at") or "", reverse=True)
+        total = len(mine)
+        pages = max(1, -(-total // per_page))
+        page = max(1, min(int(page or 1), pages))
+        chunk = mine[(page - 1) * per_page: page * per_page]
+        if kind == "properties":
+            out = [{**x, "occupant_name": names.get(x.get("occupied_by")) if x.get("occupied_by") else None,
+                    "created_by_name": x.get("created_by_name") or names.get(x.get("created_by"))} for x in chunk]
+        else:
+            counts = {}
+            for p in data.get("properties", []):
+                counts[p.get("building_id")] = counts.get(p.get("building_id"), 0) + 1
+            out = [{**x, "property_count": counts.get(x.get("_id"), 0) + (counts.get(x.get("id"), 0) if x.get("id") != x.get("_id") else 0),
+                    "created_by_name": x.get("created_by_name") or names.get(x.get("created_by"))} for x in chunk]
+        result = {"success": True, "kind": kind, "items": out, "total": total, "page": page, "pages": pages, "per_page": per_page}
+        if kind == "properties":
+            result["buildings"] = [{"_id": k, "name": v} for k, v in sorted(building_choices.items(), key=lambda kv: (kv[1] or "").lower())]
+        return JSONResponse(result)
+    except Exception as e:
+        logger.error(f"Error listing items to manage: {e}")
+        return JSONResponse(status_code=500, content={"success": False, "detail": "Failed to load"})
+
+
 @router.get("/get_all_buildings")
 async def get_all_buildings(request: Request):
     """Get all buildings for management"""

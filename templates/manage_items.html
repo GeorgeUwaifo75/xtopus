@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+
+{% block title %}Buildings & Properties - Xtopus{% endblock %}
+
+{% block content %}
+<div class="container" id="manageItemsPage">
+    <div class="page-header">
+        <div>
+            <h1>Buildings &amp; Properties</h1>
+            <p>{% if user.user_category == "Super Administrator" %}Every building and property on Xtopus.{% elif user.user_category == "Administrator" %}Your team's buildings and properties, including those your staff created.{% else %}What you created, and what people you created have added.{% endif %} View, edit or delete them here.</p>
+        </div>
+    </div>
+
+    <div class="tabs" role="tablist" aria-label="Buildings or properties">
+        <button type="button" class="tab active" role="tab" id="tabBtnBuildings" aria-selected="true" aria-controls="panelItems" data-kind="buildings">Buildings <span class="tab-count" id="countBuildings"></span></button>
+        <button type="button" class="tab" role="tab" id="tabBtnProperties" aria-selected="false" aria-controls="panelItems" data-kind="properties">Properties <span class="tab-count" id="countProperties"></span></button>
+    </div>
+
+    <section class="card section-card" id="panelItems" role="tabpanel">
+        <form class="row items-toolbar" id="itemsSearch" role="search" onsubmit="event.preventDefault();">
+            <div style="flex:2; min-width:220px;">
+                <label for="itemsQuery" class="visually-hidden">Search</label>
+                <input type="search" id="itemsQuery" class="form-control" placeholder="Search buildings by name, address or state…" autocomplete="off">
+            </div>
+            <div class="props-only" style="flex:1; min-width:170px;" hidden>
+                <label for="itemsBuilding" class="visually-hidden">Building</label>
+                <select id="itemsBuilding" class="form-control"><option value="">All buildings</option></select>
+            </div>
+            <div class="props-only" style="flex:1; min-width:150px;" hidden>
+                <label for="itemsStatus" class="visually-hidden">Status</label>
+                <select id="itemsStatus" class="form-control">
+                    <option value="all">Any status</option>
+                    <option value="available">Available</option>
+                    <option value="let">Let</option>
+                </select>
+            </div>
+        </form>
+        <p class="muted" id="itemsSummary" aria-live="polite" style="margin:0.75rem 0 0;"></p>
+        <div id="itemsList"><p class="muted"><span class="spinner-mini"></span> Loading…</p></div>
+        <nav class="pager" id="itemsPager" aria-label="Pages"></nav>
+    </section>
+</div>
+
+<script>window.XT_REGIONS = {{ COUNTRIES | tojson }}; window.XT_DEFAULT_COUNTRY = {{ DEFAULT_COUNTRY | tojson }};</script>
+<script src="/static/js/property-forms.js?v={{ asset_v }}"></script>
+<script src="/static/js/manage-items.js?v={{ asset_v }}"></script>
+<script src="/static/js/page-manage-items.js?v={{ asset_v }}"></script>
+{% endblock %}

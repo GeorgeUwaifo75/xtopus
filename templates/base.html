@@ -83,6 +83,11 @@
         <a href="/complaints" class="dropdown-item"><i class="fas fa-exclamation-triangle"></i> Make Complaint</a>
         {% endif %}
         
+        <!-- Buildings & Properties - edit / delete what you manage -->
+        {% if user and user.user_category in ["Super Administrator", "Administrator", "Sub-Administrator", "Agent"] %}
+        <a href="/buildings-properties" class="dropdown-item"><i class="fas fa-city"></i> Buildings &amp; Properties</a>
+        {% endif %}
+
         <!-- Manage Complaints - Visible to Agents, Admins, Sub-Admins -->
         {% if user and user.user_category in ["Super Administrator", "Administrator", "Sub-Administrator", "Agent"] %}
         <a href="/complaints" class="dropdown-item"><i class="fas fa-tasks"></i> Manage Complaints</a>
