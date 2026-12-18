@@ -16,7 +16,7 @@ import base64
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
-from access import is_normal_account, NORMAL_ACCOUNT_MESSAGE, ACCOUNT_TYPES
+from access import is_normal_account, NORMAL_ACCOUNT_MESSAGE, ACCOUNT_TYPES, team_owner_id, has_create_permission, can_use_building
 from regions import validate_location, DEFAULT_COUNTRY
 from database import db, new_id
 from security import security, public_user
@@ -2778,10 +2778,10 @@ async def create_building(
         
         # Check if user has permission
         user_category = current_user.get("user_category", "")
-        if user_category not in ["Super Administrator", "Administrator"]:
+        if not has_create_permission(current_user, "buildings"):
             return JSONResponse(
                 status_code=403,
-                content={"success": False, "detail": "Only Administrators can create buildings"}
+                content={"success": False, "detail": "You don't have permission to create buildings. Ask your Administrator to allow it."}
             )
         
         # Validate required fields
@@ -2798,11 +2798,13 @@ async def create_building(
         
         # After getting current_user, add this usage check:
         user_id = current_user.get("user_id")
-        payment_status = current_user.get("payment_status", "free")
-        
-        # Count existing buildings created by this user
+        all_users = db.get_collection("users")
+        owner_id = team_owner_id(user_id, all_users)
+        owner = next((u for u in all_users if u.get("user_id") == owner_id), current_user)
+        payment_status = "paid" if user_category == "Super Administrator" else owner.get("payment_status", "free")
+        # Plan limits are the landlord's: count the whole team's buildings
         buildings = db.get_collection("buildings")
-        existing_buildings = [b for b in buildings if b.get("created_by") == user_id]
+        existing_buildings = [b for b in buildings if team_owner_id(b.get("created_by"), all_users) == owner_id]
         
         # Check if free user has reached limit
         if payment_status != "paid" and len(existing_buildings) >= 1:
@@ -2978,10 +2980,10 @@ async def create_property(
         
         # Check if user has permission
         user_category = current_user.get("user_category", "")
-        if user_category not in ["Super Administrator", "Administrator"]:
+        if not has_create_permission(current_user, "properties"):
             return JSONResponse(
                 status_code=403,
-                content={"success": False, "detail": "Only Administrators can create properties"}
+                content={"success": False, "detail": "You don't have permission to create properties. Ask your Administrator to allow it."}
             )
         
         # Validate required fields
@@ -2994,11 +2996,12 @@ async def create_property(
         
         # After getting current_user, add this usage check:
         user_id = current_user.get("user_id")
-        payment_status = current_user.get("payment_status", "free")
-        
-        # Count existing properties created by this user
+        all_users = db.get_collection("users")
+        owner_id = team_owner_id(user_id, all_users)
+        owner = next((u for u in all_users if u.get("user_id") == owner_id), current_user)
+        payment_status = "paid" if user_category == "Super Administrator" else owner.get("payment_status", "free")
         properties = db.get_collection("properties")
-        existing_properties = [p for p in properties if p.get("created_by") == user_id]
+        existing_properties = [p for p in properties if team_owner_id(p.get("created_by"), all_users) == owner_id]
         
         # Check if free user has reached limit
         if payment_status != "paid" and len(existing_properties) >= 1:
@@ -3023,6 +3026,11 @@ async def create_property(
             return JSONResponse(
                 status_code=404,
                 content={"success": False, "detail": "Building not found"}
+            )
+        if not can_use_building(current_user, building, db.get_collection("users")):
+            return JSONResponse(
+                status_code=403,
+                content={"success": False, "detail": "You can only add properties to your own team's buildings"}
             )
         
         # Upload photos
@@ -3142,10 +3150,10 @@ async def create_multiple_properties(
         
         # Check if user has permission
         user_category = current_user.get("user_category", "")
-        if user_category not in ["Super Administrator", "Administrator"]:
+        if not has_create_permission(current_user, "properties"):
             return JSONResponse(
                 status_code=403,
-                content={"success": False, "detail": "Only Administrators can create properties"}
+                content={"success": False, "detail": "You don't have permission to create properties. Ask your Administrator to allow it."}
             )
         
         # Validate required fields
@@ -3174,6 +3182,11 @@ async def create_multiple_properties(
                 status_code=404,
                 content={"success": False, "detail": "Building not found"}
             )
+        if not can_use_building(current_user, building, db.get_collection("users")):
+            return JSONResponse(
+                status_code=403,
+                content={"success": False, "detail": "You can only add properties to your own team's buildings"}
+            )
         
         # Upload photos once (reuse for all properties)
         photo_urls = []
@@ -3189,11 +3202,12 @@ async def create_multiple_properties(
         
         # Check usage limits
         user_id = current_user.get("user_id")
-        payment_status = current_user.get("payment_status", "free")
-        
-        # Count existing properties created by this user
+        all_users = db.get_collection("users")
+        owner_id = team_owner_id(user_id, all_users)
+        owner = next((u for u in all_users if u.get("user_id") == owner_id), current_user)
+        payment_status = "paid" if user_category == "Super Administrator" else owner.get("payment_status", "free")
         all_properties = db.get_collection("properties")
-        existing_properties = [p for p in all_properties if p.get("created_by") == user_id]
+        existing_properties = [p for p in all_properties if team_owner_id(p.get("created_by"), all_users) == owner_id]
         
         # Check if free user has reached limit
         if payment_status != "paid" and len(existing_properties) + count > 1:

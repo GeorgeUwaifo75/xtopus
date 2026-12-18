@@ -384,6 +384,14 @@
 </div>
 
 
+{% if user.user_category in ["Sub-Administrator", "Agent"] and (can_create_buildings or can_create_properties) %}
+{% set can_buildings = can_create_buildings %}{% set can_properties = can_create_properties %}{% set forms_in_panel = false %}
+{% include "_building_property_forms.html" %}
+{% if can_properties and not buildings %}
+<p class="muted" style="margin-top:-0.75rem;">Your team has no buildings yet{% if not can_buildings %}; ask your Administrator to create one first{% endif %}.</p>
+{% endif %}
+{% endif %}
+
 {% if user.user_category in ["Sub-Administrator", "Agent"] %}
 <!-- "Request property" requests from users -->
 <section class="card section-card" id="propertyRequests">
@@ -471,6 +479,10 @@
 </div>
 
 <script src="/static/js/page-dashboard.js?v={{ asset_v }}"></script>
+{% if can_create_buildings or can_create_properties %}
+<script>window.XT_REGIONS = {{ COUNTRIES | tojson }}; window.XT_DEFAULT_COUNTRY = {{ DEFAULT_COUNTRY | tojson }};</script>
+<script src="/static/js/property-forms.js?v={{ asset_v }}"></script>
+{% endif %}
 <script src="/static/js/role-requests.js?v={{ asset_v }}"></script>
 <script src="/static/js/property-requests.js?v={{ asset_v }}"></script>
 <style>

@@ -1,0 +1,130 @@
+{# Create building / property forms, shared by admin.html and dashboard.html.
+   Set before including: can_buildings, can_properties, forms_in_panel (true on the
+   admin dashboard, where the forms open from the sidebar). Scripts: property-forms.js #}
+<!-- ======================================== -->
+<!-- MODULE 2: Create Building & Property (Tab Format) -->
+<!-- ======================================== -->
+<div id="buildingPropertyModule" class="card section-card{% if forms_in_panel %} module-panel" style="display:none;{% endif %}">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
+        <h3 style="margin:0;">{% if can_buildings and can_properties %}Create Building &amp; Property{% elif can_buildings %}Create a building{% else %}Create a property{% endif %}</h3>
+        {% if forms_in_panel %}<button onclick="toggleModule('buildingPropertyModule')" style="background:var(--danger); color:white; border:none; border-radius:50%; width:30px; height:30px; cursor:pointer; font-size:1.2rem;">×</button>{% endif %}
+    </div>
+    <p>{% if can_buildings and can_properties %}Create a building first, then create properties under that building.{% elif can_properties %}Add properties to your team's buildings.{% else %}Add a building for your team.{% endif %}</p>
+    
+    <!-- Tab Navigation -->
+    <div style="display:flex; border-bottom:2px solid var(--border); margin:1rem 0;">
+        {% if can_buildings %}<button class="tab-btn active" data-tab="tabBuilding" onclick="switchTab('buildingPropertyModule', 'tabBuilding')" 
+                style="padding:0.75rem 1.5rem; background:none; border:none; border-bottom:3px solid var(--accent); cursor:pointer; font-weight:600; color:var(--accent); font-size:1rem; transition:all 0.3s ease;">
+            🏗️ Create Building
+        </button>{% endif %}
+        {% if can_properties %}<button class="tab-btn{% if not can_buildings %} active{% endif %}" data-tab="tabProperty" onclick="switchTab('buildingPropertyModule', 'tabProperty')" 
+                style="padding:0.75rem 1.5rem; background:none; border:none; border-bottom:3px solid transparent; cursor:pointer; font-weight:600; color:var(--muted); font-size:1rem; transition:all 0.3s ease;">
+            🏠 Create Property
+        </button>{% endif %}
+    </div>
+    
+    <!-- Tab Content -->
+    {% if can_buildings %}
+    <div id="tabBuilding" class="tab-content" style="display:block;">
+        <div style="border:1px solid var(--border); padding:1.5rem; border-radius:8px;">
+            <h3 style="margin-top:0;">Create Building</h3>
+            <form id="createBuildingForm" enctype="multipart/form-data" style="display:flex; flex-direction:column; gap:0.5rem; margin-top:0.5rem;">
+                <input type="text" name="name" id="buildingName" placeholder="Building Name" class="form-control" required>
+                <textarea name="description" id="buildingDescription" placeholder="Description" class="form-control" required></textarea>
+                <input type="text" name="address" id="buildingAddress" placeholder="Address" class="form-control" required>
+                <div class="row" style="gap:0.5rem;">
+                    <div style="flex:1; min-width:160px;">
+                        <label for="buildingCountry">Country</label>
+                        <select name="country" id="buildingCountry" class="form-control" required data-region-target="buildingState">
+                            {% for c in COUNTRIES %}<option value="{{ c }}"{% if c == DEFAULT_COUNTRY %} selected{% endif %}>{{ c }}</option>{% endfor %}
+                        </select>
+                    </div>
+                    <div style="flex:1; min-width:160px;">
+                        <label for="buildingState" id="buildingStateLabel">{{ COUNTRIES[DEFAULT_COUNTRY].division }}</label>
+                        <select name="state" id="buildingState" class="form-control" required data-region-label="buildingStateLabel">
+                            <option value="">Select {{ COUNTRIES[DEFAULT_COUNTRY].division | lower }}</option>
+                            {% for r in COUNTRIES[DEFAULT_COUNTRY].regions %}<option value="{{ r }}">{{ r }}</option>{% endfor %}
+                        </select>
+                    </div>
+                </div>
+                <input type="text" name="unit_type" id="buildingUnitType" placeholder="Unit Type (e.g., Apartments)" class="form-control" required>
+                <input type="number" name="number_of_units" id="buildingUnits" placeholder="Number of Units" class="form-control" required>
+                <input type="text" name="category" id="buildingCategory" placeholder="Category (e.g., Whole rental)" class="form-control" required>
+                
+                <div style="border:1px dashed var(--border-strong); padding:1rem; border-radius:8px;">
+                    <label style="display:block; margin-bottom:0.5rem; font-weight:500;">Photos (Optional - Max 4)</label>
+                    <input type="file" name="photos" id="buildingPhotos" accept="image/*" multiple class="form-control" style="padding:0.5rem;">
+                    <small style="color:var(--muted);">Supported formats: JPEG, PNG, GIF, WEBP. Max size: 5MB each</small>
+                    <div id="buildingPhotoPreview" style="display:flex; flex-wrap:wrap; gap:0.5rem; margin-top:0.5rem;"></div>
+                </div>
+                
+                <button type="submit" class="btn btn-primary">Create Building</button>
+            </form>
+            <div id="createBuildingResult" style="margin-top:0.5rem;"></div>
+        </div>
+    </div>
+    
+    {% endif %}
+
+{% if can_properties %}
+<div id="tabProperty" class="tab-content" style="display:{% if can_buildings %}none{% else %}block{% endif %};">
+    <div style="border:1px solid var(--border); padding:1.5rem; border-radius:8px;">
+        <h3 style="margin-top:0;">Create Property</h3>
+        <p style="color:var(--muted); font-size:0.9rem;">Create a new property. You can create multiple similar properties at once.</p>
+        
+        <form id="createPropertyForm" enctype="multipart/form-data" style="display:flex; flex-direction:column; gap:0.5rem; margin-top:0.5rem;">
+            <input type="text" name="name" id="propertyName" placeholder="Property Name (e.g., Apartment)" class="form-control" required>
+            <textarea name="description" id="propertyDescription" placeholder="Description" class="form-control" required></textarea>
+            <select name="building_id" id="propertyBuilding" class="form-control" required>
+                <option value="">Select Building</option>
+                {% for building in buildings %}
+                <option value="{{ building._id or building.id }}">{{ building.name }}</option>
+                {% endfor %}
+            </select>
+            <input type="number" name="price" id="propertyPrice" placeholder="Price (₦)" class="form-control" required>
+            <select name="visibility" id="propertyVisibility" class="form-control">
+                <option value="local">Local</option>
+                <option value="public">Public</option>
+            </select>
+            
+            <!-- Batch Creation Option -->
+            <div style="border:1px solid var(--accent); padding:1rem; border-radius:8px; background:var(--accent-tint); margin:0.5rem 0;">
+                <label style="display:block; margin-bottom:0.25rem; font-weight:600; color:var(--accent);">
+                    📋 Create Multiple Units
+                </label>
+                <p style="font-size:0.85rem; color:var(--muted); margin-bottom:0.5rem;">
+                    Create multiple similar properties with sequential numbering (e.g., Unit 1, Unit 2, etc.)
+                </p>
+                <div style="display:flex; gap:1rem; align-items:center; flex-wrap:wrap;">
+                    <div style="flex:1; min-width:100px;">
+                        <label style="display:block; font-size:0.8rem; font-weight:500; margin-bottom:0.25rem;">Number of Units</label>
+                        <input type="number" id="propertyCount" name="count" value="1" min="1" max="20" class="form-control" style="width:100%;">
+                    </div>
+                    <div style="flex:1; min-width:150px;">
+                        <label style="display:block; font-size:0.8rem; font-weight:500; margin-bottom:0.25rem;">Preview</label>
+                        <div id="propertyNamePreview" style="font-size:0.9rem; color:var(--accent); padding:0.5rem; background:white; border-radius:4px; border:1px solid var(--border);">
+                            [Property Name] - Unit 1
+                        </div>
+                    </div>
+                </div>
+                <small style="color:var(--muted); font-size:0.75rem; display:block; margin-top:0.5rem;">
+                    ⚠️ Each property will be created individually with the same description, price, and photos.
+                </small>
+            </div>
+            
+            <div style="border:1px dashed var(--border-strong); padding:1rem; border-radius:8px;">
+                <label style="display:block; margin-bottom:0.5rem; font-weight:500;">Photos (Optional - Max 4)</label>
+                <input type="file" name="photos" id="propertyPhotos" accept="image/*" multiple class="form-control" style="padding:0.5rem;">
+                <small style="color:var(--muted);">Supported formats: JPEG, PNG, GIF, WEBP. Max size: 5MB each</small>
+                <div id="propertyPhotoPreview" style="display:flex; flex-wrap:wrap; gap:0.5rem; margin-top:0.5rem;"></div>
+            </div>
+            
+            <button type="submit" class="btn btn-primary">Create Property(ies)</button>
+        </form>
+        <div id="createPropertyResult" style="margin-top:0.5rem;"></div>
+    </div>
+</div>
+{% endif %}
+
+</div>
+    

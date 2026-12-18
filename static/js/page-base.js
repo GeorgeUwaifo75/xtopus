@@ -1203,3 +1203,65 @@ async function changeAccountType() {
         showToast(e.message, 'error');
     }
 }
+
+
+// ============================================
+// SESSION GUARD
+// A page can outlive its sign-in: signing in as another account (or signing
+// out) in another tab of the same browser replaces the cookie every tab
+// uses. When that happens, say so plainly instead of letting the next save
+// fail with "Not authenticated".
+// ============================================
+(function () {
+    if (!window.XT || !window.XT.loggedIn || !window.XT.userId) return;
+    let lastCheck = 0, shown = false;
+
+    function showSessionNotice(state, otherUser) {
+        if (shown) return;
+        shown = true;
+        const me = esc(window.XT.userId);
+        const overlay = document.createElement('div');
+        overlay.className = 'xt-modal-overlay';
+        overlay.id = 'sessionNotice';
+        overlay.innerHTML = `
+            <div class="xt-modal" role="alertdialog" aria-modal="true" aria-labelledby="snTitle" style="max-width:460px;">
+                <h3 id="snTitle" style="margin-top:0;">${state === 'other' ? 'You switched accounts' : 'You have been signed out'}</h3>
+                <p>${state === 'other'
+                    ? `This browser is now signed in as <strong>${esc(otherUser)}</strong>, probably from another tab. This page still belongs to <strong>${me}</strong>, so its actions would fail or act as the wrong account.`
+                    : `This page belongs to <strong>${me}</strong>, but the browser is no longer signed in, so nothing can be saved. This usually happens after signing out, or signing in as another account, in another tab.`}</p>
+                <p class="muted">Tip: to test several accounts at once, use a separate browser profile or a private window for each.</p>
+                <div class="row" style="gap:0.5rem; margin-top:1rem;">
+                    ${state === 'other' ? `<button type="button" class="btn btn-primary" onclick="location.reload()">Continue as ${esc(otherUser)}</button>` : ''}
+                    <a class="btn ${state === 'other' ? 'btn-secondary' : 'btn-primary'}" href="/login">Sign in${state === 'other' ? ' as ' + me : ' again'}</a>
+                </div>
+            </div>`;
+        document.body.appendChild(overlay);
+    }
+
+    async function checkSession(force) {
+        const now = Date.now();
+        if (shown || (!force && now - lastCheck < 15000)) return;
+        lastCheck = now;
+        try {
+            const r = await _origFetch('/api/auth/check', { credentials: 'same-origin', cache: 'no-store' });
+            const d = await r.json();
+            if (!d.authenticated) showSessionNotice('signed_out');
+            else if (d.user && d.user.user_id && d.user.user_id !== window.XT.userId) showSessionNotice('other', d.user.user_id);
+        } catch (e) { /* offline: try again later */ }
+    }
+
+    // Any API call answered "not signed in" triggers a check
+    const _origFetch = window.fetch.bind(window);
+    window.fetch = async function (input, init) {
+        const res = await _origFetch(input, init);
+        try {
+            const url = typeof input === 'string' ? input : (input && input.url) || '';
+            if (res.status === 401 && /^\/api\/|\/\/[^/]*\/api\//.test(url) && !url.includes('/api/auth/')) checkSession(true);
+        } catch (e) { /* never break the caller */ }
+        return res;
+    };
+    window.checkSession = checkSession;
+
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkSession(false); });
+    window.addEventListener('focus', () => checkSession(false));
+})();

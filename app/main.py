@@ -123,6 +123,7 @@ def _days_until(value):
         return None
 
 
+from access import team_owner_id, has_create_permission
 from regions import COUNTRIES as _COUNTRIES, DEFAULT_COUNTRY as _DEFAULT_COUNTRY
 templates.env.globals["COUNTRIES"] = _COUNTRIES
 templates.env.tests["startingwith"] = lambda value, prefix: str(value).startswith(prefix)
@@ -320,7 +321,9 @@ async def dashboard(request: Request):
         
     elif user_category == "Administrator":
         user_id = user.get("user_id")
-        admin_buildings = [b for b in buildings if b.get("created_by") == user_id]
+        # The landlord's team: buildings they or their own staff created
+        all_users = db.get_collection("users")
+        admin_buildings = [b for b in buildings if team_owner_id(b.get("created_by"), all_users) == user_id]
         building_ids = [b.get("_id") for b in admin_buildings]
         admin_properties = [p for p in all_properties if p.get("building_id") in building_ids]
         
@@ -348,8 +351,13 @@ async def dashboard(request: Request):
         # Get all available properties for display
         available_properties = [p for p in all_properties if p.get("available", True)]
         
+        team_users = db.get_collection("users")
+        owner_id = team_owner_id(user.get("user_id"), team_users)
         dashboard_template = "dashboard.html"
         context.update({
+            "can_create_buildings": has_create_permission(user, "buildings"),
+            "can_create_properties": has_create_permission(user, "properties"),
+            "buildings": [b for b in buildings if team_owner_id(b.get("created_by"), team_users) == owner_id],
             "properties": all_properties,
             "all_properties": available_properties,  # Use available properties for display
             "can_assign_tenant": can_assign_tenant,
@@ -366,9 +374,14 @@ async def dashboard(request: Request):
     elif user_category == "Agent":
         user_id = user.get("user_id")
         agent_properties = [p for p in all_properties if p.get("created_by") == user_id]
+        team_users = db.get_collection("users")
+        owner_id = team_owner_id(user_id, team_users)
         
         dashboard_template = "dashboard.html"
         context.update({
+            "can_create_buildings": has_create_permission(user, "buildings"),
+            "can_create_properties": has_create_permission(user, "properties"),
+            "buildings": [b for b in buildings if team_owner_id(b.get("created_by"), team_users) == owner_id],
             "properties": agent_properties,
             "all_properties": available_properties,
             "can_assign_tenant": True,

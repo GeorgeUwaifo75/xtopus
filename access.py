@@ -35,6 +35,47 @@ def find_property(properties: list, property_id: str) -> Optional[dict]:
     return None
 
 
+STAFF_ROLES = ("Sub-Administrator", "Agent")
+
+
+def team_owner_id(user_id: Optional[str], users: list) -> Optional[str]:
+    """The landlord (Administrator, or Super Administrator) whose team a user
+    belongs to: themselves for an Administrator, their creator for staff."""
+    seen = set()
+    while user_id and user_id not in seen:
+        seen.add(user_id)
+        u = next((x for x in users if x.get("user_id") == user_id), None)
+        if not u:
+            return user_id
+        if u.get("user_category") in ("Administrator", "Super Administrator"):
+            return user_id
+        if u.get("user_category") not in STAFF_ROLES or not u.get("created_by"):
+            return user_id
+        user_id = u.get("created_by")
+    return user_id
+
+
+def has_create_permission(user: dict, what: str) -> bool:
+    """what: 'buildings' or 'properties'. Administrators always; Sub-Administrators
+    and Agents when their account was given that permission."""
+    category = (user or {}).get("user_category")
+    if category in ("Super Administrator", "Administrator"):
+        return True
+    if category in STAFF_ROLES:
+        return bool(((user or {}).get("permissions") or {}).get(f"can_create_{what}"))
+    return False
+
+
+def can_use_building(user: dict, building: dict, users: list) -> bool:
+    """May this user add properties to the building? Super Admin: any. Others:
+    buildings belonging to their own landlord's team."""
+    if not user or not building:
+        return False
+    if user.get("user_category") == "Super Administrator":
+        return True
+    return team_owner_id(building.get("created_by"), users) == team_owner_id(user.get("user_id"), users)
+
+
 def can_manage_property(current_user: dict, property_item: dict, users: list) -> bool:
     """Super Admin: any property. Administrator: properties they created, or
     created by an Agent / Sub-Admin they created."""
