@@ -24,6 +24,7 @@ from routers import (
     auth, agreements, chat, complaints, payments, properties, admin, system
 )
 from routers.complaints import start_escalation_checker
+import onboarding
 
 # Import database
 from database import db, DatabaseError
@@ -160,6 +161,7 @@ app.include_router(chat.router, prefix="/api/chat", tags=["Chat"])
 app.include_router(complaints.router, prefix="/api/complaints", tags=["Complaints"])
 app.include_router(payments.router, prefix="/api/payments", tags=["Payments"])
 app.include_router(properties.router, prefix="/api/properties", tags=["Properties"])
+app.include_router(onboarding.router, prefix="/api/onboarding", tags=["Onboarding"])
 
 # Page routes
 # Update the home() function in main.py

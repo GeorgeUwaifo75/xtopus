@@ -75,8 +75,11 @@ async def login(request: Request):
         token = security.create_access_token(token_data)
         
         # Update last login
+        # (A first sign-in also starts the getting-started guide)
+        from onboarding import start_for_first_sign_in
         db.update_collection_item("users", user.get("_id") or user.get("id"), {
-            "last_login": datetime.now().isoformat()
+            "last_login": datetime.now().isoformat(),
+            **start_for_first_sign_in(user),
         })
         
         # Create response

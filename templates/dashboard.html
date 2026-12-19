@@ -20,6 +20,8 @@
         </div>
     </div>
 
+    <div id="onboardingSlot"></div>
+
 {% if user.user_category == "Tenant" %}
 {% set t_status = user.tenant_status %}
 {% set ends_in = user.rental_end_date | days_until %}
@@ -385,7 +387,7 @@
 
 
 {% if user.user_category == "Sub-Administrator" and (user.permissions or {}).get("can_create_agents") %}
-<section class="card section-card" aria-labelledby="newAgentTitle">
+<section class="card section-card" id="staffCreateAgent" aria-labelledby="newAgentTitle">
     <h2 id="newAgentTitle">Create an agent</h2>
     <p class="muted">Agents join your landlord's team and can help with properties and tenants. You can set their permissions later under the Administrator's Manage Users.</p>
     <form id="staffCreateAgentForm" class="stack" style="margin-top:0.75rem;">
@@ -425,7 +427,7 @@
 {% endif %}
   <!-- Agent/Sub-Admin: Request Tenant Assignment -->
 {% if can_assign_tenant %}
-<div style="background:white; padding:2rem; border-radius:8px; box-shadow:0 2px 8px rgba(0,0,0,0.1); margin-top:2rem;">
+<div id="requestAssignment" style="background:white; padding:2rem; border-radius:8px; box-shadow:0 2px 8px rgba(0,0,0,0.1); margin-top:2rem;">
     <h2>Request Tenant Assignment</h2>
     <p>
         {% if user.user_category == "Agent" %}

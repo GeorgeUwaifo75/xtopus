@@ -93,6 +93,7 @@
         <a href="/complaints" class="dropdown-item"><i class="fas fa-tasks"></i> Manage Complaints</a>
         {% endif %}
         
+        {% if user %}<a href="/dashboard#getting-started" class="dropdown-item" onclick="return window.XTOnboarding ? XTOnboarding.reopen(event) : true"><i class="fas fa-list-check"></i> Getting started</a>{% endif %}
         <a href="#" class="dropdown-item" onclick="showHelp()"><i class="fas fa-question-circle"></i> Help</a>
         <a href="#" class="dropdown-item" onclick="showAbout()"><i class="fas fa-info-circle"></i> About Us</a>
         <a href="#" class="dropdown-item" onclick="showContact()"><i class="fas fa-envelope"></i> Contact Us</a>
@@ -208,6 +209,7 @@
     <!-- Paystack's script is loaded on demand when a payment starts (loadPaystackScript) -->
 
     <script src="/static/js/page-base.js?v={{ asset_v }}"></script>
+    {% if user %}<script src="/static/js/onboarding.js?v={{ asset_v }}" defer></script>{% endif %}
     <script src="/static/js/chat-window.js?v={{ asset_v }}" defer></script>
     <script src="/static/js/complaint-window.js?v={{ asset_v }}" defer></script>
     {% block extra_js %}{% endblock %}

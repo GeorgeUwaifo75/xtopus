@@ -621,3 +621,30 @@ table { border-collapse: collapse; }
 .pw-toggle { position: absolute; top: 50%; right: 0.35rem; transform: translateY(-50%); display: inline-flex; align-items: center; justify-content: center; width: 2.1rem; height: 2.1rem; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
 .pw-toggle:hover { color: var(--accent); background: var(--surface-2); }
 .pw-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* Getting-started guide */
+.onb { border: 1px solid var(--accent); background: linear-gradient(180deg, var(--accent-tint, var(--surface-2)) 0, var(--surface, #fff) 140px); }
+.onb-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
+.onb-head h2 { margin: 0 0 0.25rem; font-size: 1.15rem; }
+.onb-head p { margin: 0; }
+.onb-close { flex: none; width: 2rem; height: 2rem; border: 0; border-radius: 50%; background: transparent; color: var(--muted); font-size: 1.4rem; line-height: 1; cursor: pointer; }
+.onb-close:hover { background: var(--surface-2); color: var(--text, inherit); }
+.onb-progress { height: 6px; border-radius: 6px; background: var(--surface-2); margin: 1rem 0 0.35rem; overflow: hidden; }
+.onb-progress span { display: block; height: 100%; background: var(--accent); border-radius: 6px; transition: width 0.4s ease; }
+.onb-count { margin: 0 0 0.5rem; font-size: 0.8rem; }
+.onb-steps { list-style: none; margin: 0; padding: 0; }
+.onb-step { display: flex; align-items: center; gap: 0.85rem; padding: 0.7rem 0; border-top: 1px solid var(--border); }
+.onb-step:first-child { border-top: 0; }
+.onb-check { flex: none; width: 1.9rem; height: 1.9rem; border-radius: 50%; border: 2px solid var(--border); background: var(--surface, #fff); color: var(--muted); font-weight: 600; font-size: 0.85rem; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.onb-step.next .onb-check { border-color: var(--accent); color: var(--accent); }
+.onb-step.done .onb-check { background: var(--success); border-color: var(--success); color: #fff; }
+.onb-text { flex: 1; display: flex; flex-direction: column; gap: 0.1rem; min-width: 0; }
+.onb-step.done .onb-text strong { text-decoration: line-through; color: var(--muted); }
+.onb-text .muted { font-size: 0.85rem; }
+.onb-foot { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 0.75rem; }
+.onb-bar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 0.6rem 1rem; margin-bottom: 1rem; border: 1px solid var(--border); border-radius: 10px; background: var(--surface, #fff); }
+@media (max-width: 600px) {
+  .onb-step { flex-wrap: wrap; align-items: flex-start; }
+  .onb-text { flex: 1 1 calc(100% - 2.75rem); }
+  .onb-step > .btn { margin-left: 2.75rem; }
+}
