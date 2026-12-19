@@ -175,3 +175,31 @@ def managed_property_ids(current_user: dict, data: dict):
         if can_manage_property(current_user, p, users):
             ids.update(x for x in (p.get("_id"), p.get("id")) if x)
     return ids
+
+
+REPORT_CATEGORIES = ("Super Administrator", "Administrator", "Sub-Administrator", "Agent")
+
+
+def report_staff_ids(current_user: dict, users: list) -> Optional[set]:
+    """The user and everyone below them (None for the Super Administrator: all)."""
+    if current_user.get("user_category") == "Super Administrator":
+        return None
+    uid = current_user.get("user_id")
+    return {uid} | {u.get("user_id") for u in users if uid in superiors_of(u.get("user_id"), users)}
+
+
+def report_property_ids(current_user: dict, data: dict) -> Optional[set]:
+    """Properties a user's reports cover, or None for the Super Administrator
+    (all). Administrators: properties they manage. Sub-Administrators and
+    Agents: properties they created, or created by someone below them."""
+    category = current_user.get("user_category")
+    if category == "Super Administrator":
+        return None
+    if category == "Administrator":
+        return managed_property_ids(current_user, data)
+    staff = report_staff_ids(current_user, data.get("users", []))
+    ids = set()
+    for p in data.get("properties", []):
+        if p.get("created_by") in staff:
+            ids.update(x for x in (p.get("_id"), p.get("id")) if x)
+    return ids

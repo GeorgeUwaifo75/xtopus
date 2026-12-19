@@ -21,7 +21,8 @@ from regions import validate_location, DEFAULT_COUNTRY
 from database import db, new_id
 from security import security, public_user
 from access import (find_property as _find_property, can_manage_property as _can_manage_property,
-                    managed_property_ids as _managed_property_ids)
+                    managed_property_ids as _managed_property_ids,
+                    report_property_ids, report_staff_ids, REPORT_CATEGORIES)
 from notify import send_emailjs_notification, create_notification
 from models.user import UserCategory
 
@@ -4535,7 +4536,7 @@ async def get_complaints_report(request: Request):
             )
         
         category = current_user.get("user_category", "")
-        if category not in ["Super Administrator", "Administrator"]:
+        if category not in REPORT_CATEGORIES:
             return JSONResponse(
                 status_code=403,
                 content={"success": False, "detail": "Access denied"}
@@ -4544,7 +4545,7 @@ async def get_complaints_report(request: Request):
         complaints = db.get_collection("complaints")
         
         # If Administrator, only show complaints for their properties
-        managed = _managed_property_ids(current_user, db.get_data())
+        managed = report_property_ids(current_user, db.get_data())
         if managed is not None:
             complaints = [c for c in complaints if c.get("property_id") in managed]
         
@@ -4577,7 +4578,7 @@ async def get_rents_due_report(request: Request):
             )
         
         category = current_user.get("user_category", "")
-        if category not in ["Super Administrator", "Administrator"]:
+        if category not in REPORT_CATEGORIES:
             return JSONResponse(
                 status_code=403,
                 content={"success": False, "detail": "Access denied"}
@@ -4590,7 +4591,7 @@ async def get_rents_due_report(request: Request):
         data = db.get_data()
         users = data.get("users", [])
         properties = data.get("properties", [])
-        managed = _managed_property_ids(current_user, data)
+        managed = report_property_ids(current_user, data)
         
         # Build property lookup
         property_map = {}
@@ -4649,7 +4650,7 @@ async def get_pending_rents_report(request: Request):
             )
         
         category = current_user.get("user_category", "")
-        if category not in ["Super Administrator", "Administrator"]:
+        if category not in REPORT_CATEGORIES:
             return JSONResponse(
                 status_code=403,
                 content={"success": False, "detail": "Access denied"}
@@ -4660,7 +4661,7 @@ async def get_pending_rents_report(request: Request):
         data = db.get_data()
         users = data.get("users", [])
         properties = data.get("properties", [])
-        managed = _managed_property_ids(current_user, data)
+        managed = report_property_ids(current_user, data)
         
         # Build property lookup
         property_map = {}
@@ -4724,7 +4725,7 @@ async def get_paid_rents_report(request: Request):
             )
         
         category = current_user.get("user_category", "")
-        if category not in ["Super Administrator", "Administrator"]:
+        if category not in REPORT_CATEGORIES:
             return JSONResponse(
                 status_code=403,
                 content={"success": False, "detail": "Access denied"}
@@ -4738,7 +4739,7 @@ async def get_paid_rents_report(request: Request):
         payments = data.get("payments", [])
         users = data.get("users", [])
         properties = data.get("properties", [])
-        managed = _managed_property_ids(current_user, data)
+        managed = report_property_ids(current_user, data)
         
         # Build lookups
         user_map = {}
@@ -4937,6 +4938,67 @@ async def get_profit_loss_report(request: Request):
 # REPORT ENDPOINTS - AGENTS, BUILDINGS, PROPERTIES
 # ============================================
 
+@router.get("/reports/tenants")
+async def get_tenants_report(request: Request):
+    """All tenants within the user's scope: tenants of properties they manage
+    (or that they and their staff created), plus tenants they or their staff
+    assigned."""
+    try:
+        current_user = get_current_user(request)
+        if not current_user:
+            return JSONResponse(status_code=401, content={"success": False, "detail": "Not authenticated"})
+        if current_user.get("user_category") not in REPORT_CATEGORIES:
+            return JSONResponse(status_code=403, content={"success": False, "detail": "Access denied"})
+        data = db.get_data()
+        users = data.get("users", [])
+        properties = data.get("properties", [])
+        scope = report_property_ids(current_user, data)
+        staff = report_staff_ids(current_user, users)
+        property_map = {}
+        for p in properties:
+            for key in (p.get("_id"), p.get("id")):
+                if key:
+                    property_map[key] = p
+        building_names = {b.get("_id"): b.get("name", "") for b in data.get("buildings", [])}
+        status_labels = {"active": "Active", "pending_payment": "Awaiting payment",
+                         "pending_agreement": "Awaiting signature", "expired": "Expired",
+                         "terminated": "Ended", "inactive": "Inactive"}
+        rows = []
+        for u in users:
+            if u.get("user_category") != "Tenant":
+                continue
+            pid = u.get("assigned_property_id")
+            if scope is not None and pid not in scope and u.get("tenant_assigned_by") not in staff:
+                continue
+            prop = property_map.get(pid, {})
+            status = u.get("tenant_status") or "active"
+            rows.append({
+                "user_id": u.get("user_id"),
+                "tenant_name": f"{u.get('first_name', '')} {u.get('last_name', '')}".strip() or u.get("user_id"),
+                "email": u.get("email", ""),
+                "phone": u.get("phone", ""),
+                "property_name": prop.get("name") or u.get("assigned_property_name", ""),
+                "building_name": prop.get("building_name") or building_names.get(prop.get("building_id"), ""),
+                "rent_amount": u.get("rent_amount", 0),
+                "rental_start_date": u.get("rental_start_date", ""),
+                "rental_end_date": u.get("rental_end_date", ""),
+                "status": status,
+                "status_label": status_labels.get(status, status.replace("_", " ").title()),
+                "payment_status": u.get("payment_status", ""),
+                "assigned_by": u.get("tenant_assigned_by", ""),
+            })
+        order = {"active": 0, "pending_agreement": 1, "pending_payment": 2}
+        rows.sort(key=lambda r: (order.get(r["status"], 3), r["tenant_name"].lower()))
+        active = sum(1 for r in rows if r["status"] == "active")
+        return JSONResponse({
+            "success": True, "data": rows, "count": len(rows),
+            "summary": f"{active} active, {len(rows) - active} not yet active",
+        })
+    except Exception as e:
+        logger.error(f"Error getting tenants report: {e}")
+        return JSONResponse(status_code=500, content={"success": False, "detail": "Could not load the tenants report"})
+
+
 @router.get("/reports/agents")
 async def get_agents_report(request: Request):
     """Get all agents report"""
@@ -4949,7 +5011,7 @@ async def get_agents_report(request: Request):
             )
         
         category = current_user.get("user_category", "")
-        if category not in ["Super Administrator", "Administrator"]:
+        if category not in REPORT_CATEGORIES:
             return JSONResponse(
                 status_code=403,
                 content={"success": False, "detail": "Access denied"}
@@ -4959,10 +5021,11 @@ async def get_agents_report(request: Request):
         users = data.get("users", [])
         properties = data.get("properties", [])
         agents = []
+        staff = report_staff_ids(current_user, users)  # the user and those below them
         
         for u in users:
             if u.get("user_category") == "Agent":
-                if category == "Administrator" and u.get("created_by") != current_user.get("user_id"):
+                if staff is not None and u.get("user_id") not in staff:
                     continue
                 # Get agent's property count
                 property_count = len([p for p in properties if p.get("created_by") == u.get("user_id")])
@@ -5016,7 +5079,7 @@ async def get_buildings_report(request: Request):
             )
         
         category = current_user.get("user_category", "")
-        if category not in ["Super Administrator", "Administrator"]:
+        if category not in REPORT_CATEGORIES:
             return JSONResponse(
                 status_code=403,
                 content={"success": False, "detail": "Access denied"}
@@ -5026,9 +5089,9 @@ async def get_buildings_report(request: Request):
         properties = db.get_collection("properties")
         
         # If Administrator, only show buildings they created
-        if category == "Administrator":
-            user_id = current_user.get("user_id")
-            buildings = [b for b in buildings if b.get("created_by") == user_id]
+        staff = report_staff_ids(current_user, db.get_collection("users"))
+        if staff is not None:
+            buildings = [b for b in buildings if b.get("created_by") in staff]
         
         building_data = []
         for b in buildings:
@@ -5090,7 +5153,7 @@ async def get_properties_report(request: Request):
             )
         
         category = current_user.get("user_category", "")
-        if category not in ["Super Administrator", "Administrator"]:
+        if category not in REPORT_CATEGORIES:
             return JSONResponse(
                 status_code=403,
                 content={"success": False, "detail": "Access denied"}
@@ -5100,9 +5163,9 @@ async def get_properties_report(request: Request):
         users = db.get_collection("users")
         
         # If Administrator, only show properties they created
-        if category == "Administrator":
-            user_id = current_user.get("user_id")
-            properties = [p for p in properties if p.get("created_by") == user_id]
+        scope = report_property_ids(current_user, db.get_data())
+        if scope is not None:
+            properties = [p for p in properties if (p.get("_id") in scope or p.get("id") in scope)]
         
         # Build user lookup for names
         user_map = {}
