@@ -22,7 +22,7 @@ from database import db, new_id
 from security import security, public_user
 from access import (find_property as _find_property, can_manage_property as _can_manage_property,
                     managed_property_ids as _managed_property_ids,
-                    report_property_ids, report_staff_ids, REPORT_CATEGORIES, landlord_ids, house_owner_id)
+                    report_property_ids, report_staff_ids, REPORT_CATEGORIES, landlord_ids, house_owner_id, users_in_scope)
 from notify import send_emailjs_notification, create_notification
 from models.user import UserCategory
 
@@ -2714,10 +2714,15 @@ async def get_users_list(request: Request):
             )
         
         users = db.get_collection("users")
+        # Administrators only see the people in their scope (their team, their
+        # properties' tenants and applicants); the Super Admin sees everyone
+        scope = users_in_scope(current_user, db.get_data())
         
         # Return users with full details (never password hashes)
         user_list = []
         for u in users:
+            if scope is not None and u.get("user_id") not in scope:
+                continue
             # Determine tenant status display
             tenant_status = u.get("tenant_status")
             tenant_status_display = "N/A"
@@ -2790,6 +2795,10 @@ async def get_user_details(request: Request, user_id: str):
         if current_user.get("user_category") not in ["Super Administrator", "Administrator"] \
                 and user_id != current_user.get("user_id"):
             return JSONResponse(status_code=403, content={"success": False, "detail": "Access denied"})
+        if current_user.get("user_category") == "Administrator" and user_id != current_user.get("user_id"):
+            scope = users_in_scope(current_user, db.get_data())
+            if user_id not in scope:
+                return JSONResponse(status_code=403, content={"success": False, "detail": "That account isn't in your scope"})
 
         users = db.get_collection("users")
         target_user = None
@@ -3207,6 +3216,11 @@ async def get_admin_dashboard_stats(request: Request):
         users = db.get_collection("users")
         complaints = db.get_collection("complaints")
         
+        # Only people in this administrator's scope
+        scope = users_in_scope(current_user, db.get_data())
+        if scope is not None:
+            users = [u for u in users if u.get("user_id") in scope]
+
         # Count pending tenants (users with tenant_status='pending')
         pending_tenants = [u for u in users if u.get("tenant_status") == "pending" and u.get("user_category") != "Tenant"]
         

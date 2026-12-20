@@ -230,3 +230,31 @@ def report_property_ids(current_user: dict, data: dict) -> Optional[set]:
         if p.get("created_by") in staff:
             ids.update(x for x in (p.get("_id"), p.get("id")) if x)
     return ids
+
+
+def users_in_scope(current_user: dict, data: dict) -> Optional[set]:
+    """The accounts an Administrator may see in Manage Users (None for the
+    Super Administrator: everyone):
+      - themselves and their own team (staff they created, and those staff's staff)
+      - tenants of properties they manage (for an Administrator under the
+        Super Admin, that includes the Super Admin's properties), or that
+        they or their team assigned
+      - people with an assignment request or a property request on those properties
+    Other landlords' tenants and teams, and unrelated sign-ups, are left out."""
+    if current_user.get("user_category") == "Super Administrator":
+        return None
+    users = data.get("users", [])
+    ids = set(report_staff_ids(current_user, users) or {current_user.get("user_id")})
+    properties = report_property_ids(current_user, data) or set()
+    for u in users:
+        if u.get("user_category") == "Tenant" and (
+                u.get("assigned_property_id") in properties or u.get("tenant_assigned_by") in ids):
+            ids.add(u.get("user_id"))
+    for r in data.get("tenant_requests", []):
+        if r.get("property_id") in properties and r.get("status") == "pending":
+            ids.add(r.get("user_id"))
+    for r in data.get("property_requests", []):
+        if r.get("property_id") in properties and r.get("status", "pending") == "pending":
+            ids.add(r.get("user_id"))
+    ids.discard(None)
+    return ids
