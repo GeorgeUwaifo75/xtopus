@@ -46,7 +46,7 @@
         return `<li class="complaint-item">
             <div class="complaint-head">
                 <strong>${esc(p.name)}</strong>
-                <span class="row" style="gap:0.35rem;"><span class="badge ${let_ ? 'badge-warning' : 'badge-success'}">${let_ ? 'Let' : 'Available'}</span><span class="badge badge-accent">${esc(money(p.price))}</span></span>
+                <span class="row" style="gap:0.35rem;"><span class="badge ${let_ ? 'badge-warning' : 'badge-success'}">${let_ ? 'Let' : 'Available'}</span><span class="badge badge-accent">${esc(XTRent.priceLabel(p))}</span></span>
             </div>
             <p class="complaint-meta">${esc(p.building_name || '')}${p.building_state ? ' · ' + esc(p.building_state) : ''}${p.building_country ? ', ' + esc(p.building_country) : ''}${p.occupied_by ? ' · tenant: ' + esc(p.occupant_name || p.occupied_by) : ''}</p>
             <p class="complaint-meta">Created ${esc(day(p.created_at))}${p.created_by_name ? ' by ' + esc(p.created_by_name) : ''}</p>

@@ -1024,7 +1024,9 @@ async function loadPendingTenantRequests() {
         if (data.success && data.requests && data.requests.length > 0) {
             let html = '<div style="margin-top:0.5rem;">';
             
+            window._tenantRequestsById = {};
             data.requests.forEach(req => {
+                window._tenantRequestsById[req.id] = req;
                 html += `
                     <div style="border:1px solid var(--border); padding:1rem; border-radius:8px; margin-bottom:0.75rem;">
                         <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap;">
@@ -1285,14 +1287,12 @@ function showApproveRequestForm(requestId) {
         </div>
     `;
     
-    // Set default dates (today and 1 year from now)
-    const today = new Date().toISOString().split('T')[0];
-    const oneYearLater = new Date();
-    oneYearLater.setFullYear(oneYearLater.getFullYear() + 1);
-    const endDate = oneYearLater.toISOString().split('T')[0];
-    
-    document.getElementById(`approveStartDate_${requestId}`).value = today;
-    document.getElementById(`approveEndDate_${requestId}`).value = endDate;
+    // Start today (or the date asked for); the end follows the property's number of months
+    const req = (window._tenantRequestsById || {})[requestId] || {};
+    const start = document.getElementById(`approveStartDate_${requestId}`);
+    const end = document.getElementById(`approveEndDate_${requestId}`);
+    start.value = (req.rental_start_date || '').slice(0, 10) || new Date().toISOString().split('T')[0];
+    XTRent.linkDates(start, end, req.property_id);
 }
 
 // ============================================
@@ -1635,6 +1635,7 @@ async function showAgreementForm(template) {
             ${remaining ? `<button type="button" class="btn btn-secondary btn-block" id="wizApplyAll" onclick="saveAgreementsForAll()">Save this and the other ${remaining} with the same terms and dates</button>
             <small class="muted">Each agreement still takes its own property's name and rent, with no tenant yet.</small>` : ''}
         </form>`);
+    XTRent.linkDates(document.getElementById('wizStart'), document.getElementById('wizEnd'), p.id, { months: p.months });
     document.getElementById('wizAgreementForm').addEventListener('submit', function (e) {
         e.preventDefault();
         submitAgreementForm();
@@ -1803,7 +1804,7 @@ async function loadAvailableProperties() {
             data.properties.forEach(property => {
                 const option = document.createElement('option');
                 option.value = property._id || property.id;
-                option.textContent = `${property.name} - ₦${property.price}`;
+                option.textContent = `${property.name} - ${XTRent.priceLabel(property)}`;
                 select.appendChild(option);
             });
         }
@@ -2458,6 +2459,7 @@ async function openAttachTenant(agreementId) {
         <button type="button" class="btn btn-secondary" onclick="document.getElementById('agreementWizard').remove()">Close</button>`}`);
     const form = document.getElementById('attachForm');
     if (!form) return;
+    window._attachDates = XTRent.linkDates(document.getElementById('attachStart'), document.getElementById('attachEnd'), info.property_id);
     form.addEventListener('submit', async function (e) {
         e.preventDefault();
         const out = document.getElementById('attachResult');
@@ -2491,6 +2493,7 @@ function attachTenantChosen(select) {
     if (!o) return;
     if (o.dataset.start && !document.getElementById('attachStart').value) document.getElementById('attachStart').value = o.dataset.start;
     if (o.dataset.end && !document.getElementById('attachEnd').value) document.getElementById('attachEnd').value = o.dataset.end;
+    if (window._attachDates) window._attachDates(false);   // refresh the period note
 }
 
 
@@ -2716,4 +2719,15 @@ function openPermissions(userId) {
         cat.querySelector('option[value="Super Administrator"]')?.remove();
     }
     // (changing the filters or pressing Enter re-runs searchUsers: set up above)
+})();
+
+
+// Rental dates on the dashboard forms follow the chosen property's number of months
+(function () {
+    const link = (start, end, select) => {
+        const s = document.getElementById(start), e = document.getElementById(end), sel = document.getElementById(select);
+        if (s && e && sel && window.XTRent) XTRent.linkDates(s, e, () => sel.value, { propertySelect: sel });
+    };
+    link('rentalStartDate', 'rentalEndDate', 'assignPropertyId');
+    link('agreementStartDate', 'agreementEndDate', 'agreementProperty');
 })();

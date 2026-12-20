@@ -114,7 +114,7 @@ document.getElementById('createPropertyForm')?.addEventListener('submit', functi
             updatePropertyNamePreview();
 
             // Offer an agreement for each new property, one after the other
-            const queue = created.map(p => ({ id: p._id || p.id, name: p.name || '', price: Number(p.price) || 0 }))
+            const queue = created.map(p => ({ id: p._id || p.id, name: p.name || '', price: Number(p.price) || 0, months: Number(p.rent_months) || 12 }))
                                  .filter(p => p.id);
             if (queue.length && typeof startAgreementWizard === 'function') startAgreementWizard(queue);
             else setTimeout(() => location.reload(), 2000);
@@ -250,3 +250,8 @@ document.addEventListener('change', function (e) {
 });
 
 
+
+
+// Rent per month x number of months = total rent
+if (window.XTRent) XTRent.bindRentFields(document.getElementById('propertyMonthlyPrice'),
+    document.getElementById('propertyRentMonths'), document.getElementById('propertyTotalPrice'));

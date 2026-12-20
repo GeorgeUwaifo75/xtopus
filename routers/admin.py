@@ -11,6 +11,7 @@ from firebase_admin import credentials, storage, initialize_app
 from firebase_admin import auth as firebase_auth
 import tempfile
 import json
+from rent import apply_rent_terms, rent_terms, rental_end_date
 import base64
 
 router = APIRouter()
@@ -3276,6 +3277,8 @@ async def create_property(
     description: str = Form(None),
     building_id: str = Form(None),
     price: float = Form(None),
+    monthly_price: float = Form(None),
+    rent_months: int = Form(None),
     visibility: str = Form("local"),
     photos: List[UploadFile] = File(None)
 ):
@@ -3318,10 +3321,13 @@ async def create_property(
             )
         
         # Validate required fields
-        if not all([name, description, building_id, price]):
+        # Rent per month x number of months = the rental price (kept in "price")
+        rent_fields = {}
+        rent_error = apply_rent_terms(rent_fields, monthly_price, rent_months, price) if (price or monthly_price) else "Enter the rent per month"
+        if not all([name, description, building_id]) or rent_error:
             return JSONResponse(
                 status_code=400,
-                content={"success": False, "detail": "All fields are required"}
+                content={"success": False, "detail": "All fields are required" if not all([name, description, building_id]) else rent_error}
             )
         
         
@@ -3388,7 +3394,7 @@ async def create_property(
             "building_address": building.get("address"),
             "building_state": building.get("state"),
             "building_country": building.get("country") or DEFAULT_COUNTRY,
-            "price": float(price),
+            **rent_fields,
             "visibility": visibility,
             "photos": photo_urls,
             "available": True,
@@ -3444,6 +3450,8 @@ async def create_multiple_properties(
     description: str = Form(None),
     building_id: str = Form(None),
     price: float = Form(None),
+    monthly_price: float = Form(None),
+    rent_months: int = Form(None),
     visibility: str = Form("local"),
     count: int = Form(1),
     photos: List[UploadFile] = File(None)
@@ -3488,10 +3496,13 @@ async def create_multiple_properties(
             )
         
         # Validate required fields
-        if not all([name, description, building_id, price]):
+        # Rent per month x number of months = the rental price (kept in "price")
+        rent_fields = {}
+        rent_error = apply_rent_terms(rent_fields, monthly_price, rent_months, price) if (price or monthly_price) else "Enter the rent per month"
+        if not all([name, description, building_id]) or rent_error:
             return JSONResponse(
                 status_code=400,
-                content={"success": False, "detail": "All fields are required"}
+                content={"success": False, "detail": "All fields are required" if not all([name, description, building_id]) else rent_error}
             )
         
         if count < 1 or count > 20:
@@ -3575,7 +3586,7 @@ async def create_multiple_properties(
                 "building_state": building.get("state"),
                 "building_country": building.get("country") or DEFAULT_COUNTRY,
             "building_country": building.get("country") or DEFAULT_COUNTRY,
-                "price": float(price),
+                **rent_fields,
                 "visibility": visibility,
                 "photos": photo_urls,
                 "available": True,
@@ -4353,6 +4364,8 @@ async def update_property(
     description: str = Form(None),
     building_id: str = Form(None),
     price: float = Form(None),
+    monthly_price: float = Form(None),
+    rent_months: int = Form(None),
     visibility: str = Form(None),
     photos: List[UploadFile] = File(None)
 ):
@@ -4410,8 +4423,10 @@ async def update_property(
             property_item["name"] = name
         if description is not None:
             property_item["description"] = description
-        if price is not None:
-            property_item["price"] = float(price)
+        if price is not None or monthly_price is not None or rent_months is not None:
+            rent_error = apply_rent_terms(property_item, monthly_price, rent_months, price)
+            if rent_error:
+                return JSONResponse(status_code=400, content={"success": False, "detail": rent_error})
         if visibility is not None:
             property_item["visibility"] = visibility
         
@@ -4635,6 +4650,25 @@ async def release_property(request: Request, property_id: str):
 # ============================================
 # GET PROPERTY DETAILS FOR EDIT - FIXED
 # ============================================
+@router.get("/property_terms/{property_id}")
+async def get_property_terms(request: Request, property_id: str, start: str = None):
+    """A property's rent terms (rent per month, number of months, total), and
+    the end date for a rental starting on `start`, for the date fields."""
+    if not get_current_user(request):
+        return JSONResponse(status_code=401, content={"success": False, "detail": "Not authenticated"})
+    property_item = _find_property(db.get_collection("properties"), property_id)
+    if not property_item:
+        return JSONResponse(status_code=404, content={"success": False, "detail": "Property not found"})
+    terms = rent_terms(property_item)
+    out = {"success": True, **terms}
+    if start:
+        try:
+            out["end_date"] = rental_end_date(start, terms["rent_months"])
+        except ValueError:
+            return JSONResponse(status_code=400, content={"success": False, "detail": "Start date must be YYYY-MM-DD"})
+    return JSONResponse(out)
+
+
 @router.get("/get_property_details_for_edit/{property_id}")
 async def get_property_details_for_edit(request: Request, property_id: str):
     """Get property details for editing"""
@@ -4676,6 +4710,7 @@ async def get_property_details_for_edit(request: Request, property_id: str):
         return JSONResponse({
             "success": True,
             "property": property_item,
+            "terms": rent_terms(property_item),
             "occupancy": property_occupancy(db.get_data(), property_item)
         })
         

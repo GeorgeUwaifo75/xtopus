@@ -39,6 +39,8 @@
     "showAvailableProperties": (show_available_properties if show_available_properties is defined else false),
     "canAssignTenant": (can_assign_tenant if can_assign_tenant is defined else false)
 } | tojson }};</script>
+    <!-- Rent terms helper (used by page scripts, so it loads first) -->
+    <script src="/static/js/rent.js?v={{ asset_v }}"></script>
     {% block extra_css %}{% endblock %}
 </head>
 <body>

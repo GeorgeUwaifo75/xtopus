@@ -153,7 +153,7 @@ function displayPropertiesPage() {
                     <div class="location">📍 ${esc(property.building_name || 'Unknown Building')}</div>
                     <div class="agent">👤 ${esc(agentName)}</div>
                     <div class="meta">
-                        <span class="price">₦${esc(Number(property.price).toLocaleString())}</span>
+                        <span class="price">${esc(XTRent.priceLabel(property))}</span>
                         <span class="status">Available</span>
                     </div>
                     ${hasPhotos && property.photos.length > 1 ? `
@@ -308,7 +308,7 @@ async function showPropertyDetails(propertyId) {
                 
                 <div style="display:grid; grid-template-columns: 1fr 1fr; gap:0.5rem; margin:1rem 0; background:var(--surface-2); padding:1rem; border-radius:8px;">
                     <div><strong>📍 Building:</strong> ${esc(prop.building_name || 'Unknown')}</div>
-                    <div><strong>💰 Price:</strong> ₦${esc(Number(prop.price).toLocaleString())}</div>
+                    <div><strong>💰 Rent:</strong> ${esc(XTRent.rentDetail(prop))}</div>
                     <div><strong>📋 Status:</strong> <span style="color:var(--success); font-weight:500;">Available</span></div>
                     <div><strong>📅 Added:</strong> ${esc(prop.created_at ? new Date(prop.created_at).toLocaleDateString() : 'N/A')}</div>
                     <div style="grid-column: span 2;"><strong>🏢 Address:</strong> ${esc(prop.building_address || 'Not specified')}</div>
@@ -1190,7 +1190,7 @@ async function loadAvailableProperties() {
                     var property = data.properties[i];
                     var option = document.createElement('option');
                     option.value = property._id || property.id;
-                    option.textContent = property.name + ' - ₦' + property.price;
+                    option.textContent = property.name + ' - ' + XTRent.priceLabel(property);
                     select.appendChild(option);
                 }
             }
@@ -2102,3 +2102,10 @@ document.getElementById('staffCreateAgentForm')?.addEventListener('submit', asyn
         hideButtonSpinner(button);
     }
 });
+
+
+// Staff request form: the end date follows the property's number of months
+(function () {
+    const s = document.getElementById('requestRentalStart'), e = document.getElementById('requestRentalEnd'), sel = document.getElementById('selectPropertyId');
+    if (s && e && sel && window.XTRent) XTRent.linkDates(s, e, () => sel.value, { propertySelect: sel });
+})();

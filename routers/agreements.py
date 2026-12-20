@@ -295,7 +295,7 @@ async def eligible_tenants(request: Request, agreement_id: str):
             "rental_end_date": u.get("rental_end_date"),
             "has_agreement": bool(u.get("agreement_id")) and u.get("agreement_id") != agreement.get("_id"),
         } for u in users if u.get("user_category") == "Tenant" and _tenant_assigned_to(u, property_item, pid)]
-        return JSONResponse({"success": True, "tenants": tenants, "property_name": property_item.get("name")})
+        return JSONResponse({"success": True, "tenants": tenants, "property_name": property_item.get("name"), "property_id": pid})
     except Exception as e:
         logger.error(f"Error listing eligible tenants: {e}")
         return JSONResponse(status_code=500, content={"success": False, "detail": str(e)})

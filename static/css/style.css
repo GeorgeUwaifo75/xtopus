@@ -653,3 +653,12 @@ table { border-collapse: collapse; }
 .choice-card { display: flex; gap: 0.6rem; align-items: flex-start; padding: 0.7rem 0.8rem; border: 1px solid var(--border); border-radius: 10px; cursor: pointer; }
 .choice-card input { margin-top: 0.25rem; }
 .choice-card:has(input:checked) { border-color: var(--accent); background: var(--accent-tint, var(--surface-2)); }
+
+/* Rent per month x months = total */
+.rent-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem 0.75rem; align-items: end; }
+.rent-fields label { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.85rem; font-weight: 500; }
+.rent-total { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; padding: 0.55rem 0.75rem; border-radius: 8px; background: var(--accent-tint, var(--surface-2)); font-size: 0.85rem; }
+.rent-total output { font-weight: 700; font-size: 1rem; color: var(--accent); }
+@media (max-width: 480px) { .rent-fields { grid-template-columns: 1fr; } }
+.row:has(.rent-period-hint), div[style*="display:flex"]:has(> div > .rent-period-hint) { align-items: flex-start !important; }
+.rent-period-hint { font-size: 0.78rem; line-height: 1.35; }

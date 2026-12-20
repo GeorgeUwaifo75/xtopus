@@ -125,7 +125,7 @@ async function loadPropertiesForManagement() {
                             <span style="margin-left:0.75rem; color:var(--muted); font-size:0.9rem;">${esc(property.building_name || 'No Building')}</span>
                             <br>
                             <small style="color:var(--muted);">
-                                ₦${esc(property.price)} | ${esc(property.visibility || 'local')}
+                                ${esc(XTRent.priceLabel(property))} | ${esc(property.visibility || 'local')}
                                 ${property.occupied_by ? `| ${occupantDisplay}` : ''}
                             </small>
                             <br>
@@ -256,7 +256,7 @@ async function viewProperty(propertyId) {
         const p = data.property;
         _itemDetails(p.name, [
             ['Building', p.building_name], ['Location', [p.building_state, p.building_country].filter(Boolean).join(', ')],
-            ['Rent', '₦' + Number(p.price || 0).toLocaleString('en-NG')], ['Status', p.available === false ? 'Let' : 'Available'],
+            ['Rent', p.monthly_price ? `${XTRent.naira(p.monthly_price)} a month × ${p.rent_months || 12} = ${XTRent.naira(p.price)}` : XTRent.naira(p.price)], ['Status', p.available === false ? 'Let' : 'Available'],
             ['Tenant', p.occupied_by], ['Created by', p.created_by_name || p.created_by],
         ], p.description, p.photos, () => editProperty(propertyId));
     } catch (e) { showToast(e.message, 'error'); }
@@ -491,6 +491,7 @@ async function editProperty(propertyId) {
         if (data.success) {
             const prop = data.property;
             const occupancy = data.occupancy || { state: 'vacant' };
+            const terms = data.terms || { monthly_price: prop.price ? Math.round(prop.price / 12 * 100) / 100 : '', rent_months: 12 };
             
             // Get all buildings for dropdown
             const buildingsResponse = await fetch('/api/admin/get_all_buildings');
@@ -534,7 +535,14 @@ async function editProperty(propertyId) {
                     <select name="building_id" class="form-control" required style="margin-bottom:0.5rem;">
                         ${buildingOptions}
                     </select>
-                    <input type="number" name="price" value="${esc(prop.price || '')}" placeholder="Price (₦)" class="form-control" required style="margin-bottom:0.5rem;">
+                    <div class="rent-fields" style="margin-bottom:0.5rem;">
+                        <label for="editMonthlyPrice">Rent per month (₦)
+                            <input type="number" name="monthly_price" id="editMonthlyPrice" min="1" step="any" value="${esc(terms.monthly_price || '')}" class="form-control" required></label>
+                        <label for="editRentMonths">Number of months
+                            <select name="rent_months" id="editRentMonths" class="form-control">${XTRent.monthOptions(terms.rent_months)}</select></label>
+                        <div class="rent-total"><span class="muted">Total rent (the rental price)</span><output id="editTotalPrice">—</output></div>
+                    </div>
+                    <small class="muted" style="display:block; margin:-0.25rem 0 0.5rem;">Changing the rent doesn't change existing tenancies: they keep their agreed rent.</small>
                     <select name="visibility" class="form-control" style="margin-bottom:0.5rem;">
                         <option value="local" ${esc(prop.visibility === 'local' ? 'selected' : '')}>Local</option>
                         <option value="public" ${esc(prop.visibility === 'public' ? 'selected' : '')}>Public</option>
@@ -582,6 +590,7 @@ async function editProperty(propertyId) {
             document.body.appendChild(overlay);
             
             // Handle form submission
+            XTRent.bindRentFields(document.getElementById('editMonthlyPrice'), document.getElementById('editRentMonths'), document.getElementById('editTotalPrice'));
             document.getElementById('editPropertyForm').addEventListener('submit', async function(e) {
                 e.preventDefault();
                 

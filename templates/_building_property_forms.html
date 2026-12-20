@@ -81,7 +81,16 @@
                 <option value="{{ building._id or building.id }}">{{ building.name }}</option>
                 {% endfor %}
             </select>
-            <input type="number" name="price" id="propertyPrice" placeholder="Price (₦)" class="form-control" required>
+            <div class="rent-fields">
+                <label for="propertyMonthlyPrice">Rent per month (₦)
+                    <input type="number" name="monthly_price" id="propertyMonthlyPrice" min="1" step="any" placeholder="e.g. 50000" class="form-control" required></label>
+                <label for="propertyRentMonths">Number of months
+                    <select name="rent_months" id="propertyRentMonths" class="form-control">
+                        {% for n in range(1, 13) %}<option value="{{ n }}"{% if n == 12 %} selected{% endif %}>{{ n }} month{{ 's' if n > 1 }}</option>{% endfor %}
+                    </select></label>
+                <div class="rent-total"><span class="muted">Total rent (the rental price)</span>
+                    <output id="propertyTotalPrice" for="propertyMonthlyPrice propertyRentMonths">—</output></div>
+            </div>
             <select name="visibility" id="propertyVisibility" class="form-control">
                 <option value="local">Local</option>
                 <option value="public">Public</option>
@@ -108,7 +117,7 @@
                     </div>
                 </div>
                 <small style="color:var(--muted); font-size:0.75rem; display:block; margin-top:0.5rem;">
-                    ⚠️ Each property will be created individually with the same description, price, and photos.
+                    ⚠️ Each property will be created individually with the same description, rent and photos.
                 </small>
             </div>
             

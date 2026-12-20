@@ -726,7 +726,7 @@ document.addEventListener('DOMContentLoaded', loadDashboardStats);
                     <option value="">-- Select Property --</option>
                     {% for property in properties %}
                     {% if property.available %}
-                    <option value="{{ property._id or property.id }}">{{ property.name }} - ₦{{ property.price }}</option>
+                    <option value="{{ property._id or property.id }}">{{ property.name }} - ₦{{ "{:,.0f}".format(property.price or 0) }} for {{ property.rent_months or 12 }} month{{ 's' if (property.rent_months or 12) > 1 }}</option>
                     {% endif %}
                     {% endfor %}
                 </select>

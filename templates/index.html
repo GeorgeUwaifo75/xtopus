@@ -83,7 +83,7 @@
                 <p class="property-location">{{ property.building_name }}{% if property.building_state %} · {{ property.building_state }}, {{ property.building_country or DEFAULT_COUNTRY }}{% endif %}</p>
                 {% if property.description %}<p class="property-description">{{ property.description }}</p>{% endif %}
                 <div class="property-meta">
-                    <span class="property-price">₦{{ "{:,.0f}".format(property.price or 0) }}<span class="muted small" style="font-family:var(--font); font-weight:400;"> rent</span></span>
+                    <span class="property-price">₦{{ "{:,.0f}".format(property.price or 0) }}<span class="muted small" style="font-family:var(--font); font-weight:400;"> for {{ property.rent_months or 12 }} month{{ 's' if (property.rent_months or 12) > 1 }}</span></span>
                     <button type="button" class="btn btn-ghost btn-sm" onclick="showPropertyDetails('{{ property._id or property.id }}')">Details &amp; chat</button>
                 </div>
             </div>

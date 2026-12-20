@@ -195,7 +195,7 @@ async function showPropertyDetails(propertyId) {
                 
                 <div style="display:grid; grid-template-columns: 1fr 1fr; gap:0.5rem; margin:1rem 0; background:var(--surface-2); padding:1rem; border-radius:8px;">
                     <div><strong>📍 Building:</strong> ${esc(prop.building_name || 'Unknown')}</div>
-                    <div><strong>💰 Price:</strong> ₦${esc(Number(prop.price).toLocaleString())}</div>
+                    <div><strong>💰 Rent:</strong> ${esc(XTRent.rentDetail(prop))}</div>
                     <div><strong>📋 Status:</strong> <span style="color:var(--success); font-weight:500;">Available</span></div>
                     <div><strong>📅 Added:</strong> ${esc(prop.created_at ? new Date(prop.created_at).toLocaleDateString() : 'N/A')}</div>
                     <div style="grid-column: span 2;"><strong>🏢 Address:</strong> ${esc(prop.building_address || 'Not specified')}</div>
