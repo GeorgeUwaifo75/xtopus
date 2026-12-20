@@ -124,7 +124,7 @@ def _days_until(value):
         return None
 
 
-from access import team_owner_id, has_create_permission
+from access import team_owner_id, has_create_permission, landlord_ids
 from regions import COUNTRIES as _COUNTRIES, DEFAULT_COUNTRY as _DEFAULT_COUNTRY
 templates.env.globals["COUNTRIES"] = _COUNTRIES
 templates.env.tests["startingwith"] = lambda value, prefix: str(value).startswith(prefix)
@@ -325,7 +325,9 @@ async def dashboard(request: Request):
         user_id = user.get("user_id")
         # The landlord's team: buildings they or their own staff created
         all_users = db.get_collection("users")
-        admin_buildings = [b for b in buildings if team_owner_id(b.get("created_by"), all_users) == user_id]
+        # (an Administrator under the Super Admin also runs the Super Admin's own)
+        portfolio = landlord_ids(user, all_users)
+        admin_buildings = [b for b in buildings if team_owner_id(b.get("created_by"), all_users) in portfolio]
         building_ids = [b.get("_id") for b in admin_buildings]
         admin_properties = [p for p in all_properties if p.get("building_id") in building_ids]
         
@@ -335,8 +337,10 @@ async def dashboard(request: Request):
             "document_tenants": [t for t in document_tenants if t.get("assigned_property_id") in admin_property_ids],
             "buildings": admin_buildings,
             "properties": admin_properties,
-            "tenants": [t for t in tenants if t.get("user_category") == "Tenant" and t.get("tenant_status") == "active"],
+            "tenants": [t for t in tenants if t.get("user_category") == "Tenant" and t.get("tenant_status") == "active"
+                        and t.get("assigned_property_id") in admin_property_ids],
             "pending_tenants": pending_tenants,
+            "is_independent": bool(user.get("independent")),
         })
         
     elif user_category == "Sub-Administrator":

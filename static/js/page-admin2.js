@@ -1398,6 +1398,7 @@ document.getElementById('createSubAdminForm')?.addEventListener('submit', functi
         password: document.getElementById('subAdminPassword').value,
         username: document.getElementById('subAdminUsername').value,
         user_category: userCategory,
+        independent: userCategory === 'Administrator' && !!document.getElementById('subAdminIndependent')?.checked,
         permissions: {
             can_create_agents: document.getElementById('subCanCreateAgents').checked,
             can_create_buildings: document.getElementById('subCanCreateBuildings').checked,
@@ -2606,7 +2607,35 @@ function _permOn(user, key) {
     return key in p ? !!p[key] : key === 'can_manage_tenants';
 }
 
+function adminModeSummary(user) {
+    if (user.user_category !== 'Administrator' || !user.admin_mode) return '';
+    const sa = (window.XT || {}).userCategory === 'Super Administrator';
+    const label = { independent: 'Independent landlord', super_admin: 'Under the Super Admin', own: 'Own team' }[user.admin_mode] || '';
+    const button = !sa ? '' : user.admin_mode === 'independent'
+        ? `<button type="button" class="btn btn-ghost btn-sm" onclick="setAdminIndependence(this, '${escJs(user.user_id)}', false)">Put under me</button>`
+        : `<button type="button" class="btn btn-ghost btn-sm" onclick="setAdminIndependence(this, '${escJs(user.user_id)}', true)">Make independent</button>`;
+    return `<div class="muted admin-mode" data-mode-user="${esc(user.user_id)}" style="font-size:12px; margin-top:0.25rem;">${esc(label)} ${button}</div>`;
+}
+
+async function setAdminIndependence(button, userId, independent) {
+    showButtonSpinner(button);
+    try {
+        const data = await fetch('/api/admin/set_admin_independence', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ user_id: userId, independent })
+        }).then(r => r.json());
+        if (!data.success) throw new Error(data.detail || 'Could not save the change');
+        showToast(data.message, 'success');
+        const user = { user_id: userId, user_category: 'Administrator', admin_mode: independent ? 'independent' : 'super_admin' };
+        document.querySelectorAll(`.admin-mode[data-mode-user="${CSS.escape(userId)}"]`).forEach(el => { el.outerHTML = adminModeSummary(user); });
+    } catch (err) {
+        showToast(err.message, 'error');
+        hideButtonSpinner(button);
+    }
+}
+
 function permSummary(user) {
+    if (user.user_category === 'Administrator') return adminModeSummary(user);
     if (!['Sub-Administrator', 'Agent'].includes(user.user_category)) return '';
     const on = PERMISSION_FIELDS.filter(([k]) => _permOn(user, k) && !(k === 'can_create_agents' && user.user_category === 'Agent'))
                                 .map(([, label]) => label.toLowerCase());
@@ -2675,3 +2704,14 @@ function openPermissions(userId) {
         }
     });
 }
+
+
+// "Independent landlord" only applies to Administrator accounts
+(function () {
+    const sel = document.getElementById('subAdminUserCategory');
+    const row = document.getElementById('subAdminIndependentRow');
+    if (!sel || !row) return;
+    const sync = () => { row.style.display = sel.value === 'Administrator' ? 'flex' : 'none'; if (sel.value !== 'Administrator') document.getElementById('subAdminIndependent').checked = false; };
+    sel.addEventListener('change', sync);
+    sync();
+})();

@@ -125,6 +125,30 @@ def can_edit_permissions(actor: dict, target: dict, users: list) -> bool:
             and team_owner_id(target.get("user_id"), users) == actor.get("user_id"))
 
 
+def house_owner_id(user: dict, users: list) -> Optional[str]:
+    """For an Administrator who works under the Super Administrator (the
+    default when the Super Admin approves or creates one): that Super Admin's
+    user_id. Such Administrators also run the Super Admin's own buildings,
+    properties and tenants. Independent Administrators (independent=True)
+    run only their own team, so this returns None for them."""
+    if not user or user.get("user_category") != "Administrator" or user.get("independent"):
+        return None
+    parent = next((u for u in users if u.get("user_id") == user.get("created_by")), None)
+    if parent and parent.get("user_category") == "Super Administrator":
+        return parent.get("user_id")
+    return None
+
+
+def landlord_ids(user: dict, users: list) -> set:
+    """The landlords (team owners) whose portfolio this user works on: their
+    own team, plus the Super Admin's for an Administrator under the Super Admin."""
+    ids = {team_owner_id(user.get("user_id"), users)}
+    house = house_owner_id(user, users)
+    if house:
+        ids.add(house)
+    return ids
+
+
 def can_use_building(user: dict, building: dict, users: list) -> bool:
     """May this user add properties to the building? Super Admin: any. Others:
     buildings belonging to their own landlord's team."""
@@ -132,7 +156,7 @@ def can_use_building(user: dict, building: dict, users: list) -> bool:
         return False
     if user.get("user_category") == "Super Administrator":
         return True
-    return team_owner_id(building.get("created_by"), users) == team_owner_id(user.get("user_id"), users)
+    return team_owner_id(building.get("created_by"), users) in landlord_ids(user, users)
 
 
 def can_manage_property(current_user: dict, property_item: dict, users: list) -> bool:
@@ -148,9 +172,12 @@ def can_manage_property(current_user: dict, property_item: dict, users: list) ->
         return False
     uid = current_user.get("user_id")
     creator = property_item.get("created_by")
-    if creator == uid:
+    if creator == uid or uid in superiors_of(creator, users):
         return True
-    return uid in superiors_of(creator, users)
+    # An Administrator under the Super Admin also manages the Super Admin's
+    # own properties (created by the Super Admin or the Super Admin's staff)
+    house = house_owner_id(current_user, users)
+    return bool(house) and team_owner_id(creator, users) == house
 
 
 def is_property_staff(current_user: dict, property_item: dict, users: list) -> bool:

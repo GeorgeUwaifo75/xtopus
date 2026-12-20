@@ -332,6 +332,10 @@ document.addEventListener('DOMContentLoaded', loadDashboardStats);
                         <option value="Sub-Administrator">Sub-Administrator</option>
                     </select>
                     <small style="color:var(--muted);">Administrators have full access; Sub-Administrators have limited permissions.</small>
+                    <label id="subAdminIndependentRow" class="check-row" style="display:flex; gap:0.5rem; align-items:flex-start; margin-top:0.6rem;">
+                        <input type="checkbox" id="subAdminIndependent" style="margin-top:0.2rem;">
+                        <span><strong>Independent landlord</strong><br><small style="color:var(--muted);">Runs their own buildings, properties, tenants and team, starting on the free plan. Leave unticked for an Administrator who works under you and runs your portfolio.</small></span>
+                    </label>
                 </div>
                 {% else %}
                 <input type="hidden" id="subAdminUserCategory" value="Sub-Administrator">

@@ -648,3 +648,8 @@ table { border-collapse: collapse; }
   .onb-text { flex: 1 1 calc(100% - 2.75rem); }
   .onb-step > .btn { margin-left: 2.75rem; }
 }
+
+/* Choice cards (e.g. how an approved Administrator will work) */
+.choice-card { display: flex; gap: 0.6rem; align-items: flex-start; padding: 0.7rem 0.8rem; border: 1px solid var(--border); border-radius: 10px; cursor: pointer; }
+.choice-card input { margin-top: 0.25rem; }
+.choice-card:has(input:checked) { border-color: var(--accent); background: var(--accent-tint, var(--surface-2)); }

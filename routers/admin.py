@@ -22,7 +22,7 @@ from database import db, new_id
 from security import security, public_user
 from access import (find_property as _find_property, can_manage_property as _can_manage_property,
                     managed_property_ids as _managed_property_ids,
-                    report_property_ids, report_staff_ids, REPORT_CATEGORIES)
+                    report_property_ids, report_staff_ids, REPORT_CATEGORIES, landlord_ids, house_owner_id)
 from notify import send_emailjs_notification, create_notification
 from models.user import UserCategory
 
@@ -1046,7 +1046,13 @@ async def create_sub_admin(request: Request):
         # - If Admin is creating: inherit from creator
         creator_payment_status = current_user.get("payment_status", "free")
         
-        if current_user.get("user_category") == "Super Administrator":
+        # An Administrator the Super Admin creates works under the Super Admin
+        # (sharing their portfolio and plan) unless made an independent landlord
+        independent = (user_category == "Administrator" and current_user.get("user_category") == "Super Administrator"
+                       and str(data.get("independent", "")).lower() in ("1", "true", "yes", "on"))
+        if independent:
+            payment_status = "free"   # their own landlord account, on the free plan
+        elif current_user.get("user_category") == "Super Administrator":
             # Super Admin creates paid accounts
             payment_status = "paid"
         else:
@@ -1078,6 +1084,8 @@ async def create_sub_admin(request: Request):
             },
             "inherited_paid_status": payment_status == "paid"
         }
+        if user_category == "Administrator":
+            new_user["independent"] = independent
         
         success = db.add_to_collection("users", new_user)
         
@@ -2586,6 +2594,47 @@ Xtopus Team
 # ============================================
 # GET USERS LIST (With Tenant Status)
 # ============================================
+@router.post("/set_admin_independence")
+async def set_admin_independence(request: Request):
+    """Super Admin: make an Administrator an independent landlord, or put them
+    back under the Super Admin (sharing the Super Admin's portfolio and plan)."""
+    try:
+        current_user = get_current_user(request)
+        if not current_user:
+            return JSONResponse(status_code=401, content={"success": False, "detail": "Not authenticated"})
+        if current_user.get("user_category") != "Super Administrator":
+            return JSONResponse(status_code=403, content={"success": False, "detail": "Only the Super Administrator can do this"})
+        body = await request.json()
+        independent = bool(body.get("independent"))
+        users = db.get_collection("users")
+        target = next((u for u in users if u.get("user_id") == body.get("user_id")), None)
+        if not target or target.get("user_category") != "Administrator":
+            return JSONResponse(status_code=404, content={"success": False, "detail": "Administrator not found"})
+        updates = {"independent": independent, "updated_at": datetime.now().isoformat()}
+        if independent:
+            # Their own landlord account (a plan they paid for themselves stays)
+            if target.get("inherited_paid_status") or target.get("payment_status") != "paid":
+                updates.update(payment_status="free", inherited_paid_status=False)
+        else:
+            updates.update(created_by=current_user.get("user_id"),
+                           created_by_name=f"{current_user.get('first_name', '')} {current_user.get('last_name', '')}".strip() or current_user.get("user_id"))
+            if target.get("payment_status") != "paid":
+                updates.update(payment_status="paid", inherited_paid_status=True)
+        if not db.update_collection_item("users", target.get("_id"), updates):
+            return JSONResponse(status_code=500, content={"success": False, "detail": "Could not save the change"})
+        create_notification(target.get("user_id"), "account_type_changed",
+            "You're now an independent Administrator (landlord): you run your own buildings, properties, tenants and team."
+            if independent else
+            "You now work under the Super Administrator: you also run their buildings, properties and tenants.")
+        name = f"{target.get('first_name', '')} {target.get('last_name', '')}".strip() or target.get("user_id")
+        return JSONResponse({"success": True, "independent": independent,
+            "payment_status": updates.get("payment_status", target.get("payment_status")),
+            "message": f"{name} is now {'an independent landlord' if independent else 'under the Super Administrator'}."})
+    except Exception as e:
+        logger.error(f"Error changing administrator independence: {e}")
+        return JSONResponse(status_code=500, content={"success": False, "detail": "Could not save the change"})
+
+
 @router.post("/update_staff_permissions")
 async def update_staff_permissions(request: Request):
     """Add or remove permissions on a Sub-Administrator or Agent account."""
@@ -2704,6 +2753,9 @@ async def get_users_list(request: Request):
                 "created_by": u.get("created_by", ""),
                 "permissions": u.get("permissions") if u.get("user_category") in ("Sub-Administrator", "Agent") else None,
                 "can_edit_permissions": can_edit_permissions(current_user, u, users),
+                "admin_mode": (("independent" if u.get("independent") else
+                                "super_admin" if house_owner_id(u, users) else "own")
+                               if u.get("user_category") == "Administrator" else None),
                 "rent_amount": u.get("rent_amount", 0),
                 "payment_reference": u.get("offline_payment_reference") or u.get("payment_reference", "")
             })
@@ -5089,9 +5141,14 @@ async def get_buildings_report(request: Request):
         properties = db.get_collection("properties")
         
         # If Administrator, only show buildings they created
-        staff = report_staff_ids(current_user, db.get_collection("users"))
-        if staff is not None:
-            buildings = [b for b in buildings if b.get("created_by") in staff]
+        report_users = db.get_collection("users")
+        if category == "Administrator":
+            portfolio = landlord_ids(current_user, report_users)
+            buildings = [b for b in buildings if team_owner_id(b.get("created_by"), report_users) in portfolio]
+        else:
+            staff = report_staff_ids(current_user, report_users)
+            if staff is not None:
+                buildings = [b for b in buildings if b.get("created_by") in staff]
         
         building_data = []
         for b in buildings:
@@ -5675,10 +5732,24 @@ async def process_role_upgrade(request: Request):
             target_user["upgraded_by"] = user_id
             target_user["upgraded_at"] = datetime.now().isoformat()
             
-            # Inherit payment status from the approver
-            approver_payment_status = current_user.get("payment_status", "free")
-            target_user["payment_status"] = approver_payment_status
-            target_user["inherited_paid_status"] = approver_payment_status == "paid"
+            # Administrators approved by the Super Admin work under the Super
+            # Admin by default: they also run the Super Admin's buildings,
+            # properties and tenants, on the Super Admin's plan. Or they can be
+            # approved as an independent landlord: their own portfolio and
+            # team, starting on the free plan.
+            independent = (new_role == "Administrator" and user_category == "Super Administrator"
+                           and bool(body.get("independent")))
+            if new_role == "Administrator":
+                target_user["independent"] = independent
+            if independent:
+                approver_payment_status = "free"
+                target_user["payment_status"] = "free"
+                target_user["inherited_paid_status"] = False
+            else:
+                # Inherit payment status from the approver (the Super Admin's plan is always full)
+                approver_payment_status = "paid" if user_category == "Super Administrator" else current_user.get("payment_status", "free")
+                target_user["payment_status"] = approver_payment_status
+                target_user["inherited_paid_status"] = approver_payment_status == "paid"
             
             # The approver becomes the new staff member's parent, so the
             # hierarchy (team views, escalation, plan inheritance) works
@@ -5692,13 +5763,18 @@ async def process_role_upgrade(request: Request):
                 current_user["upgraded_users"].append(target_user_id)
                 db.update_collection_item("users", current_user.get("_id"), current_user)
             
-            message = f"User {target_user_id} has been upgraded to {new_role} by {user_id} with {approver_payment_status} status"
+            if new_role == "Administrator" and user_category == "Super Administrator":
+                message = (f"{target_user_id} is now an independent Administrator (landlord) on the free plan." if independent
+                           else f"{target_user_id} is now an Administrator under you, running your buildings, properties and tenants.")
+            else:
+                message = f"User {target_user_id} has been upgraded to {new_role} by {user_id} with {approver_payment_status} status"
             
             # Notify the user
             create_notification(
                 target_user_id,
                 "role_upgrade_approved",
-                f"🎉 Your request to become a {new_role} has been APPROVED by {user_id}! Your account status is now {approver_payment_status}."
+                (f"🎉 You're approved as an independent Administrator (landlord). Add your buildings, properties and tenants, and build your own team. You're on the free plan." if independent
+                 else f"🎉 Your request to become a {new_role} has been APPROVED by {user_id}! Your account status is now {approver_payment_status}.")
             )
             
             # Send email to the user
