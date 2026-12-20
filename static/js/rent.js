@@ -88,3 +88,67 @@ window.XTRent = (function () {
     }
     return { naira, endDate, monthOptions, terms, bindRentFields, linkDates, priceLabel, rentDetail };
 })();
+
+// ============================================
+// CHANGE A TENANCY'S DATES (Administrators). The tenant's agreement for the
+// property (signed or awaiting signature) is updated to the same dates.
+// ============================================
+async function openTenancyDates(userId) {
+    let t;
+    try {
+        t = await fetch(`/api/admin/tenancy/${encodeURIComponent(userId)}`).then(r => r.json());
+        if (!t.success) throw new Error(t.detail || 'Could not load the tenancy');
+    } catch (err) { showToast(err.message, 'error'); return; }
+    document.getElementById('tenancyDatesDialog')?.remove();
+    const day = iso => iso ? new Date(String(iso).slice(0, 10) + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
+    const agr = t.agreement;
+    const overlay = document.createElement('div');
+    overlay.id = 'tenancyDatesDialog';
+    overlay.className = 'xt-modal-overlay';
+    overlay.style.zIndex = '10050';
+    overlay.innerHTML = `
+        <div class="xt-modal" role="dialog" aria-modal="true" aria-labelledby="tdTitle" style="max-width:480px;">
+            <h3 id="tdTitle" style="margin:0 0 0.25rem;">Change rental dates</h3>
+            <p class="muted" style="margin:0 0 0.75rem;">${esc(t.tenant_name)} · ${esc(t.property_name)}<br>Now: ${esc(day(t.start_date))} to ${esc(day(t.end_date))}</p>
+            <form id="tdForm" class="stack">
+                <div class="row" style="gap:0.75rem;">
+                    <div style="flex:1; min-width:140px;"><label for="tdStart">Start date</label><input type="date" id="tdStart" class="form-control" required value="${esc(String(t.start_date || '').slice(0, 10))}"></div>
+                    <div style="flex:1; min-width:140px;"><label for="tdEnd">End date</label><input type="date" id="tdEnd" class="form-control" required value="${esc(String(t.end_date || '').slice(0, 10))}"></div>
+                </div>
+                <p class="muted" style="margin:0; font-size:0.85rem;">${agr
+                    ? (agr.signed ? 'The tenant’s <strong>signed agreement</strong> will be updated to these dates, and they’ll be told.'
+                                  : 'The agreement awaiting their signature will be updated to these dates.')
+                    : 'There’s no agreement for this tenancy yet; only the tenancy dates change.'}</p>
+                <div id="tdResult"></div>
+                <div class="row" style="gap:0.5rem;">
+                    <button type="submit" class="btn btn-primary" style="flex:1;">Save dates</button>
+                    <button type="button" class="btn btn-ghost" data-close>Cancel</button>
+                </div>
+            </form>
+        </div>`;
+    document.body.appendChild(overlay);
+    overlay.addEventListener('click', e => { if (e.target === overlay || e.target.closest('[data-close]')) overlay.remove(); });
+    const start = document.getElementById('tdStart'), end = document.getElementById('tdEnd');
+    // A new start date suggests the end from the property's number of months; the end stays editable
+    if (window.XTRent) XTRent.linkDates(start, end, t.property_id);
+    document.getElementById('tdForm').addEventListener('submit', async function (e) {
+        e.preventDefault();
+        const button = this.querySelector('button[type=submit]');
+        showButtonSpinner(button);
+        try {
+            const data = await fetch('/api/admin/update_tenancy_dates', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ user_id: userId, start_date: start.value, end_date: end.value })
+            }).then(r => r.json());
+            if (!data.success) throw new Error(data.detail || 'Could not save the new dates');
+            overlay.remove();
+            showToast(data.message, 'success');
+            ['loadTenantsReport', 'loadAgreementsList', 'loadPropertiesForManagement'].forEach(fn => {
+                if (typeof window[fn] === 'function') { try { window[fn](); } catch (err) { /* ignore */ } }
+            });
+        } catch (err) {
+            document.getElementById('tdResult').innerHTML = `<div class="alert alert-danger">${esc(err.message)}</div>`;
+            hideButtonSpinner(button);
+        }
+    });
+}

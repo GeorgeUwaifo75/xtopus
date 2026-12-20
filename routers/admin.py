@@ -1487,39 +1487,37 @@ async def get_tenants_under_admin(request: Request):
         
         tenants_list = []
         today = datetime.now().date()
+        scope_props = scope_staff = None
         
         for user in users:
             # Only include tenants
-            if user.get("user_category") == "Tenant" and user.get("tenant_status") == "active":
+            # Tenants, active or still awaiting payment / signature
+            if user.get("user_category") == "Tenant" and user.get("tenant_status") in ("active", "pending_payment", "pending_agreement"):
                 assigned_by = user.get("tenant_assigned_by")
                 
-                # Check if this tenant is under this admin's management
+                # Tenants of the properties this user manages, or that they or
+                # their team assigned (the Super Admin sees all)
                 include = False
                 if category == "Super Administrator":
                     include = True
-                elif category == "Administrator":
-                    # Check if assigned by this admin or their sub-admins
-                    include = (assigned_by == current_user.get("user_id"))
-                    if not include:
-                        # Check if assigned by a sub-admin of this admin
-                        sub_admins = current_user.get("sub_admins", [])
-                        if assigned_by in sub_admins:
-                            include = True
-                elif category == "Sub-Administrator":
-                    include = (assigned_by == current_user.get("user_id"))
+                else:
+                    if scope_props is None:
+                        scope_props = report_property_ids(current_user, db.get_data()) or set()
+                        scope_staff = report_staff_ids(current_user, users) or {current_user.get("user_id")}
+                    include = user.get("assigned_property_id") in scope_props or assigned_by in scope_staff
                 
                 if include:
                     rental_end = user.get("rental_end_date")
                     days_remaining = None
-                    status = "active"
+                    status = "active" if user.get("tenant_status") == "active" else user.get("tenant_status")
                     
                     if rental_end:
                         try:
                             end_date = datetime.fromisoformat(rental_end).date()
                             days_remaining = (end_date - today).days
-                            if days_remaining < 0:
+                            if status == "active" and days_remaining < 0:
                                 status = "overdue"
-                            elif days_remaining <= 30:
+                            elif status == "active" and days_remaining <= 30:
                                 status = "expiring_soon"
                         except:
                             pass
@@ -4559,6 +4557,106 @@ async def get_building_details(request: Request, building_id: str):
             status_code=500,
             content={"success": False, "detail": str(e)}
         )
+
+
+# ============================================
+# TENANCY DATES (Administrator)
+# ============================================
+def _tenancy_context(current_user: dict, data: dict, user_id: str):
+    """(tenant, property, error response) for a tenancy this administrator may change."""
+    if current_user.get("user_category") not in ["Super Administrator", "Administrator"]:
+        return None, None, JSONResponse(status_code=403, content={"success": False, "detail": "Only Administrators can change tenancy dates"})
+    users = data.get("users", [])
+    tenant = next((u for u in users if u.get("user_id") == user_id), None)
+    if not tenant or not tenant.get("assigned_property_id") or (
+            tenant.get("user_category") != "Tenant" and tenant.get("tenant_status") not in ("pending_payment", "pending_agreement")):
+        return None, None, JSONResponse(status_code=404, content={"success": False, "detail": "No tenancy found for that account"})
+    prop = _find_property(data.get("properties", []), tenant.get("assigned_property_id"))
+    if not prop or not _can_manage_property(current_user, prop, users):
+        return None, None, JSONResponse(status_code=403, content={"success": False, "detail": "You don't manage this tenant's property"})
+    return tenant, prop, None
+
+
+def _tenant_agreements(data: dict, tenant: dict, prop: dict) -> list:
+    keys = {prop.get("_id"), prop.get("id")} - {None}
+    return [a for a in data.get("agreements", [])
+            if a.get("tenant_id") == tenant.get("user_id") and a.get("property_id") in keys
+            and a.get("status") not in ("unassigned", "cancelled")]
+
+
+@router.get("/tenancy/{user_id}")
+async def get_tenancy(request: Request, user_id: str):
+    current_user = get_current_user(request)
+    if not current_user:
+        return JSONResponse(status_code=401, content={"success": False, "detail": "Not authenticated"})
+    data = db.get_data()
+    tenant, prop, error = _tenancy_context(current_user, data, user_id)
+    if error:
+        return error
+    agreements = _tenant_agreements(data, tenant, prop)
+    signed = [a for a in agreements if a.get("signed")]
+    agreement = max(signed, key=lambda a: a.get("signed_at") or "") if signed else (agreements[-1] if agreements else None)
+    return JSONResponse({"success": True,
+        "tenant_id": user_id,
+        "tenant_name": f"{tenant.get('first_name', '')} {tenant.get('last_name', '')}".strip() or user_id,
+        "tenant_status": tenant.get("tenant_status"),
+        "property_id": prop.get("_id") or prop.get("id"), "property_name": prop.get("name"),
+        "start_date": tenant.get("rental_start_date"), "end_date": tenant.get("rental_end_date"),
+        "agreement": {"id": agreement.get("_id") or agreement.get("id"), "signed": bool(agreement.get("signed")),
+                      "start_date": agreement.get("start_date"), "end_date": agreement.get("end_date")} if agreement else None,
+        **rent_terms(prop)})
+
+
+@router.post("/update_tenancy_dates")
+async def update_tenancy_dates(request: Request):
+    """Change a tenancy's dates. The property and the tenant's agreements for
+    it (signed, or awaiting signature) take the same dates; each change is
+    kept in the agreement's history and the tenant is told."""
+    try:
+        current_user = get_current_user(request)
+        if not current_user:
+            return JSONResponse(status_code=401, content={"success": False, "detail": "Not authenticated"})
+        body = await request.json()
+        data = db.get_data()
+        tenant, prop, error = _tenancy_context(current_user, data, body.get("user_id"))
+        if error:
+            return error
+        try:
+            start = datetime.strptime(str(body.get("start_date"))[:10], "%Y-%m-%d").date()
+            end = datetime.strptime(str(body.get("end_date"))[:10], "%Y-%m-%d").date()
+        except ValueError:
+            return JSONResponse(status_code=400, content={"success": False, "detail": "Enter both dates"})
+        if end <= start:
+            return JSONResponse(status_code=400, content={"success": False, "detail": "The end date must be after the start date"})
+        start_s, end_s = start.isoformat(), end.isoformat()
+        old = (tenant.get("rental_start_date"), tenant.get("rental_end_date"))
+        if old == (start_s, end_s):
+            return JSONResponse({"success": True, "message": "Those are already the tenancy dates.", "unchanged": True})
+        now = datetime.now().isoformat()
+        tenant["rental_start_date"], tenant["rental_end_date"] = start_s, end_s
+        tenant["updated_at"] = now
+        if prop.get("occupied_by") in (None, tenant.get("user_id")):
+            prop["rental_start_date"], prop["rental_end_date"] = start_s, end_s
+        updated = []
+        for agreement in _tenant_agreements(data, tenant, prop):
+            agreement.setdefault("date_changes", []).append({
+                "from": [agreement.get("start_date"), agreement.get("end_date")], "to": [start_s, end_s],
+                "changed_by": current_user.get("user_id"), "changed_at": now})
+            agreement["start_date"], agreement["end_date"] = start_s, end_s
+            agreement["updated_at"] = now
+            updated.append("signed agreement" if agreement.get("signed") else "agreement awaiting signature")
+        if not db.update_data(data):
+            return JSONResponse(status_code=500, content={"success": False, "detail": "Could not save the new dates"})
+        period = f"{start.day} {start.strftime('%b %Y')} to {end.day} {end.strftime('%b %Y')}"
+        create_notification(tenant.get("user_id"), "tenancy_dates_changed",
+            f"📅 Your tenancy for '{prop.get('name')}' now runs {period}"
+            + (" and your tenancy agreement has been updated to match." if updated else "."),
+            {"property_id": prop.get("_id"), "start_date": start_s, "end_date": end_s})
+        return JSONResponse({"success": True, "start_date": start_s, "end_date": end_s, "agreements_updated": len(updated),
+            "message": f"Tenancy dates changed to {period}." + (f" Updated the {', '.join(updated)} too." if updated else "")})
+    except Exception as e:
+        logger.error(f"Error changing tenancy dates: {e}")
+        return JSONResponse(status_code=500, content={"success": False, "detail": "Could not save the new dates"})
 
 
 # ============================================

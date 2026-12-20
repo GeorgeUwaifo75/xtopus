@@ -450,7 +450,8 @@ async function editBuilding(buildingId) {
 function occupancyBox(occupancy, propertyId) {
     if (occupancy.state === 'occupied') {
         return `<div class="occupancy-box" style="padding:0.6rem 0.8rem; border-radius:8px; background:var(--surface-2); margin-bottom:0.75rem; font-size:0.9rem;">
-            <i class="fas fa-user" aria-hidden="true"></i> Let to <strong>${esc(occupancy.tenant_name)}</strong> (${esc(occupancy.tenant_id)})</div>`;
+            <i class="fas fa-user" aria-hidden="true"></i> Let to <strong>${esc(occupancy.tenant_name)}</strong> (${esc(occupancy.tenant_id)})
+            ${['Super Administrator', 'Administrator'].includes((window.XT || {}).userCategory) ? `<button type="button" class="btn btn-ghost btn-sm" style="margin-left:0.5rem;" onclick="openTenancyDates('${escJs(occupancy.tenant_id)}')">Change rental dates</button>` : ''}</div>`;
     }
     if (occupancy.state === 'orphaned') {
         return `<div class="occupancy-box" id="occupancyBox" style="padding:0.75rem 0.9rem; border-radius:8px; border:1px solid var(--warning); background:var(--warning-tint); margin-bottom:0.75rem; font-size:0.9rem;">
@@ -637,5 +638,3 @@ async function editProperty(propertyId) {
         showToast('❌ Error: ' + error.message, 'error');
     }
 }
-
-

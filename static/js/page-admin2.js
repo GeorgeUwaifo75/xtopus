@@ -217,9 +217,11 @@ async function loadTenantsReport() {
             
             data.tenants.forEach(tenant => {
                 const statusClass = tenant.status === 'overdue' ? 'status-overdue' : 
-                                   tenant.status === 'expiring_soon' ? 'status-expiring' : 'status-active';
+                                   ['expiring_soon', 'pending_payment', 'pending_agreement'].includes(tenant.status) ? 'status-expiring' : 'status-active';
                 const statusLabel = tenant.status === 'overdue' ? '🔴 Overdue' : 
-                                   tenant.status === 'expiring_soon' ? '🟠 Expiring Soon' : '✅ Active';
+                                   tenant.status === 'expiring_soon' ? '🟠 Expiring Soon' :
+                                   tenant.status === 'pending_payment' ? '⏳ Awaiting payment' :
+                                   tenant.status === 'pending_agreement' ? '✍️ Awaiting signature' : '✅ Active';
                 
                 if (tenant.status === 'expiring_soon') expiringCount++;
                 if (tenant.status === 'overdue') overdueCount++;
@@ -252,6 +254,7 @@ async function loadTenantsReport() {
                             <span class="status-badge ${esc(statusClass)}">${esc(statusLabel)}</span>
                             <span style="color:var(--muted); font-size:0.8rem;">Payment: ${esc(tenant.payment_status || 'pending')}</span>
                             ${tenant.assigned_by ? `<span style="color:var(--muted-2); font-size:0.8rem;">Assigned by: ${esc(tenant.assigned_by)}</span>` : ''}
+                            <button type="button" class="btn btn-ghost btn-sm" onclick="openTenancyDates('${escJs(tenant.user_id)}')">Change dates</button>
                         </div>
                     </div>
                 `;
