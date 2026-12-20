@@ -72,3 +72,24 @@ def rental_end_date(start: str, months: int) -> str:
     `months` months: 1 Feb 2027 for 12 months ends 31 Jan 2028."""
     d = datetime.strptime(start[:10], "%Y-%m-%d").date()
     return (add_months(d, _months(months)) - timedelta(days=1)).isoformat()
+
+
+def period_at_signing(start, end, months, signed_on: date = None) -> dict:
+    """The tenancy period that applies when the tenant signs on `signed_on`
+    (today by default):
+      - the planned start is still ahead (signing early): keep the planned dates
+      - the planned start has passed while the agreement waited for a
+        signature, or there are no dates: start on the signing day and run
+        for the property's number of months
+    Returns {"start_date", "end_date", "adjusted"}."""
+    signed_on = signed_on or date.today()
+    planned_start = planned_end = None
+    try:
+        planned_start = datetime.strptime(str(start)[:10], "%Y-%m-%d").date() if start else None
+        planned_end = datetime.strptime(str(end)[:10], "%Y-%m-%d").date() if end else None
+    except ValueError:
+        planned_start = planned_end = None
+    if planned_start and planned_end and planned_start >= signed_on:
+        return {"start_date": planned_start.isoformat(), "end_date": planned_end.isoformat(), "adjusted": False}
+    new_start = signed_on.isoformat()
+    return {"start_date": new_start, "end_date": rental_end_date(new_start, months), "adjusted": True}

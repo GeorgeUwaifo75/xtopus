@@ -878,12 +878,24 @@ async function loadAgreementDetails() {
         
         if (data.success) {
             var agreement = data.agreement;
+            var period = data.signing_period;
+            var fmtDay = function (iso) { return iso ? new Date(iso.slice(0, 10) + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'; };
+            var periodNote = '';
+            if (period && period.adjusted) {
+                periodNote = `<div class="alert alert-info" style="grid-column: span 2; margin:0.25rem 0;">
+                    <strong>Your tenancy starts when you sign.</strong> ${agreement.start_date ? 'The planned start (' + esc(fmtDay(agreement.start_date)) + ') has passed, so if' : 'If'} you sign today it runs
+                    <strong>${esc(fmtDay(period.start_date))} to ${esc(fmtDay(period.end_date))}</strong> (${esc(period.months)} month${period.months > 1 ? 's' : ''}).</div>`;
+            } else if (agreement.dates_adjusted_at_signing) {
+                periodNote = `<div class="muted" style="grid-column: span 2; font-size:0.85rem;">Dates set when you signed (planned: ${esc(fmtDay(agreement.planned_start_date))} to ${esc(fmtDay(agreement.planned_end_date))}).</div>`;
+            }
+            XT.signingPeriod = period;
             container.innerHTML = `
                 <div style="display:grid; grid-template-columns: 1fr 1fr; gap:0.5rem;">
                     <div><strong>Property:</strong> ${esc(agreement.property_name)}</div>
-                    <div><strong>Rent Amount:</strong> ₦${esc(agreement.rent_amount)}</div>
-                    <div><strong>Start Date:</strong> ${esc(agreement.start_date)}</div>
-                    <div><strong>End Date:</strong> ${esc(agreement.end_date)}</div>
+                    <div><strong>Rent Amount:</strong> ${esc(XTRent.naira(agreement.rent_amount))}</div>
+                    <div><strong>Start Date:</strong> ${esc(fmtDay(agreement.start_date))}</div>
+                    <div><strong>End Date:</strong> ${esc(fmtDay(agreement.end_date))}</div>
+                    ${periodNote}
                     <div style="grid-column: span 2; margin-top:0.5rem;">
                         <strong>Terms & Conditions:</strong>
                         <p style="background:white; padding:0.5rem; border-radius:4px; border:1px solid var(--border); margin-top:0.25rem;">
@@ -927,7 +939,9 @@ async function loadAgreementDetails() {
 // SIGN AGREEMENT
 // ============================================
 async function signAgreement() {
-    if (!confirm('By clicking "OK", you agree to all terms and conditions outlined in this agreement. This serves as your digital signature.')) {
+    var p = XT.signingPeriod;
+    var when = p ? ' Your tenancy will run from ' + p.start_date + ' to ' + p.end_date + '.' : '';
+    if (!confirm('By clicking "OK", you agree to all terms and conditions outlined in this agreement. This serves as your digital signature.' + when)) {
         return;
     }
     

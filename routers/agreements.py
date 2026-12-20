@@ -11,6 +11,7 @@ router = APIRouter()
 logger = logging.getLogger(__name__)
 
 from database import db
+from rent import rent_terms, period_at_signing
 from security import security
 from notify import send_emailjs_notification, create_notification
 from access import can_manage_property, managed_property_ids
@@ -744,8 +745,12 @@ async def get_agreement_status(request: Request, agreement_id: str):
                 content={"success": False, "detail": "Access denied"}
             )
         
+        preview = None
+        if not agreement.get("signed"):
+            preview = _signing_period(db.get_data(), agreement)
         return JSONResponse({
             "success": True,
+            "signing_period": preview,
             "agreement": agreement
         })
         
@@ -760,6 +765,30 @@ async def get_agreement_status(request: Request, agreement_id: str):
 # ============================================
 # SIGN AGREEMENT (Tenant)
 # ============================================
+def _long(iso) -> str:
+    try:
+        d = datetime.strptime(str(iso)[:10], "%Y-%m-%d")
+        return f"{d.day} {d.strftime('%b %Y')}"
+    except (TypeError, ValueError):
+        return str(iso or "")
+
+
+def _signing_period(data: dict, agreement: dict) -> dict:
+    """The period that applies if the tenant signs today (see period_at_signing)."""
+    pid = agreement.get("property_id")
+    prop = next((p for p in data.get("properties", []) if pid in (p.get("_id"), p.get("id"))), None)
+    months = rent_terms(prop)["rent_months"] if prop else None
+    if not months:
+        # No property terms: keep the agreement's own length
+        try:
+            s_d = datetime.strptime(str(agreement.get("start_date"))[:10], "%Y-%m-%d")
+            e_d = datetime.strptime(str(agreement.get("end_date"))[:10], "%Y-%m-%d")
+            months = max(1, min(12, round((e_d - s_d).days / 30.4)))
+        except (TypeError, ValueError):
+            months = 12
+    return {**period_at_signing(agreement.get("start_date"), agreement.get("end_date"), months), "months": months}
+
+
 @router.post("/sign_agreement")
 async def sign_agreement(request: Request):
     """Tenant signs an agreement"""
@@ -810,6 +839,16 @@ async def sign_agreement(request: Request):
                 content={"success": False, "detail": "This agreement has already been signed"}
             )
         
+        # The tenancy period starts when the tenant actually signs, if the
+        # planned start has already passed (planned dates are kept for the record)
+        period = _signing_period(data, agreement)
+        if period["adjusted"]:
+            agreement["planned_start_date"] = agreement.get("start_date")
+            agreement["planned_end_date"] = agreement.get("end_date")
+            agreement["start_date"] = period["start_date"]
+            agreement["end_date"] = period["end_date"]
+            agreement["dates_adjusted_at_signing"] = True
+
         # Update agreement
         agreement["signed"] = True
         agreement["signed_at"] = datetime.now().isoformat()
@@ -825,6 +864,10 @@ async def sign_agreement(request: Request):
             for u in users:
                 if u.get("user_id") == current_user.get("user_id"):
                     u["agreement_status"] = "signed"
+                    if u.get("assigned_property_id") in (None, agreement.get("property_id")):
+                        # The tenancy runs for the signed period
+                        u["rental_start_date"] = agreement.get("start_date")
+                        u["rental_end_date"] = agreement.get("end_date")
                     
                     # If rent payment was already confirmed and this tenant
                     # was only waiting on the signature, the assignment is
@@ -858,6 +901,9 @@ async def sign_agreement(request: Request):
             for p in properties:
                 if p.get("_id") == property_id or p.get("id") == property_id:
                     p["agreement_status"] = "signed"
+                    if p.get("occupied_by") in (None, current_user.get("user_id")) and agreement.get("start_date"):
+                        p["rental_start_date"] = agreement.get("start_date")
+                        p["rental_end_date"] = agreement.get("end_date")
                     db.update_collection_item("properties", p.get("_id"), p)
                     break
             
@@ -867,7 +913,9 @@ async def sign_agreement(request: Request):
                 create_notification(
                     created_by,
                     "agreement_signed",
-                    f"✅ Tenant {current_user.get('user_id')} has signed the agreement for '{agreement.get('property_name')}'",
+                    f"✅ Tenant {current_user.get('user_id')} has signed the agreement for '{agreement.get('property_name')}'"
+                    + (f". The tenancy now runs {_long(agreement.get('start_date'))} to {_long(agreement.get('end_date'))} (planned start {_long(agreement.get('planned_start_date'))} had passed)."
+                       if agreement.get("dates_adjusted_at_signing") and period["adjusted"] else ""),
                     {
                         "agreement_id": agreement_id,
                         "tenant_id": current_user.get("user_id"),
@@ -877,7 +925,8 @@ async def sign_agreement(request: Request):
             
             return JSONResponse({
                 "success": True,
-                "message": "Agreement signed successfully",
+                "message": f"Agreement signed. Your tenancy runs {_long(agreement.get('start_date'))} to {_long(agreement.get('end_date'))}.",
+                "dates_adjusted": period["adjusted"],
                 "agreement": agreement
             })
         else:
