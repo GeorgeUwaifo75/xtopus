@@ -5158,7 +5158,9 @@ async def get_buildings_report(request: Request):
         report_users = db.get_collection("users")
         if category == "Administrator":
             portfolio = landlord_ids(current_user, report_users)
-            buildings = [b for b in buildings if team_owner_id(b.get("created_by"), report_users) in portfolio]
+            under_super_admin = bool(house_owner_id(current_user, report_users))
+            buildings = [b for b in buildings if team_owner_id(b.get("created_by"), report_users) in portfolio
+                         or (under_super_admin and not b.get("created_by"))]
         else:
             staff = report_staff_ids(current_user, report_users)
             if staff is not None:

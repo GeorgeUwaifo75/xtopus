@@ -124,7 +124,7 @@ def _days_until(value):
         return None
 
 
-from access import team_owner_id, has_create_permission, landlord_ids
+from access import team_owner_id, has_create_permission, landlord_ids, house_owner_id
 from regions import COUNTRIES as _COUNTRIES, DEFAULT_COUNTRY as _DEFAULT_COUNTRY
 templates.env.globals["COUNTRIES"] = _COUNTRIES
 templates.env.tests["startingwith"] = lambda value, prefix: str(value).startswith(prefix)
@@ -327,7 +327,10 @@ async def dashboard(request: Request):
         all_users = db.get_collection("users")
         # (an Administrator under the Super Admin also runs the Super Admin's own)
         portfolio = landlord_ids(user, all_users)
-        admin_buildings = [b for b in buildings if team_owner_id(b.get("created_by"), all_users) in portfolio]
+        under_super_admin = bool(house_owner_id(user, all_users))
+        admin_buildings = [b for b in buildings
+                           if team_owner_id(b.get("created_by"), all_users) in portfolio
+                           or (under_super_admin and not b.get("created_by"))]
         building_ids = [b.get("_id") for b in admin_buildings]
         admin_properties = [p for p in all_properties if p.get("building_id") in building_ids]
         

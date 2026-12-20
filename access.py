@@ -136,6 +136,11 @@ def house_owner_id(user: dict, users: list) -> Optional[str]:
     parent = next((u for u in users if u.get("user_id") == user.get("created_by")), None)
     if parent and parent.get("user_category") == "Super Administrator":
         return parent.get("user_id")
+    if not parent:
+        # Older accounts with no (or an unknown) creator: under the Super Admin,
+        # which is the default
+        sa = next((u for u in users if u.get("user_category") == "Super Administrator"), None)
+        return sa.get("user_id") if sa else None
     return None
 
 
@@ -156,7 +161,10 @@ def can_use_building(user: dict, building: dict, users: list) -> bool:
         return False
     if user.get("user_category") == "Super Administrator":
         return True
-    return team_owner_id(building.get("created_by"), users) in landlord_ids(user, users)
+    creator = building.get("created_by")
+    if not creator:   # older buildings with no creator are the Super Admin's
+        return bool(house_owner_id(user, users))
+    return team_owner_id(creator, users) in landlord_ids(user, users)
 
 
 def can_manage_property(current_user: dict, property_item: dict, users: list) -> bool:
@@ -175,9 +183,10 @@ def can_manage_property(current_user: dict, property_item: dict, users: list) ->
     if creator == uid or uid in superiors_of(creator, users):
         return True
     # An Administrator under the Super Admin also manages the Super Admin's
-    # own properties (created by the Super Admin or the Super Admin's staff)
+    # own properties (created by the Super Admin or the Super Admin's staff,
+    # and older properties with no recorded creator)
     house = house_owner_id(current_user, users)
-    return bool(house) and team_owner_id(creator, users) == house
+    return bool(house) and (not creator or team_owner_id(creator, users) == house)
 
 
 def is_property_staff(current_user: dict, property_item: dict, users: list) -> bool:
@@ -234,7 +243,9 @@ def report_property_ids(current_user: dict, data: dict) -> Optional[set]:
 
 def users_in_scope(current_user: dict, data: dict) -> Optional[set]:
     """The accounts an Administrator may see in Manage Users (None for the
-    Super Administrator: everyone):
+    Super Administrator: everyone). An Administrator under the Super Admin
+    sees the Super Admin's organisation (see organisation_users). An
+    independent Administrator sees:
       - themselves and their own team (staff they created, and those staff's staff)
       - tenants of properties they manage (for an Administrator under the
         Super Admin, that includes the Super Admin's properties), or that
@@ -244,6 +255,8 @@ def users_in_scope(current_user: dict, data: dict) -> Optional[set]:
     if current_user.get("user_category") == "Super Administrator":
         return None
     users = data.get("users", [])
+    if house_owner_id(current_user, users):
+        return organisation_users(current_user, data)
     ids = set(report_staff_ids(current_user, users) or {current_user.get("user_id")})
     properties = report_property_ids(current_user, data) or set()
     for u in users:
@@ -258,3 +271,34 @@ def users_in_scope(current_user: dict, data: dict) -> Optional[set]:
             ids.add(r.get("user_id"))
     ids.discard(None)
     return ids
+
+
+def independent_landlord_users(data: dict) -> set:
+    """Accounts that belong to independent landlords: the independent
+    Administrators, their staff, and their tenants."""
+    users = data.get("users", [])
+    owned = set()
+    for admin in users:
+        if admin.get("user_category") == "Administrator" and admin.get("independent"):
+            staff = report_staff_ids(admin, users) or set()
+            owned |= staff
+            props = managed_property_ids(admin, data) or set()
+            for u in users:
+                if u.get("user_category") == "Tenant" and (
+                        u.get("assigned_property_id") in props or u.get("tenant_assigned_by") in staff):
+                    owned.add(u.get("user_id"))
+    owned.discard(None)
+    return owned
+
+
+def organisation_users(current_user: dict, data: dict) -> set:
+    """What an Administrator under the Super Admin sees in Manage Users: the
+    Super Admin's whole organisation (its tenants, sign-ups, other
+    Administrators and staff), except the Super Admin account itself and
+    everything belonging to independent landlords."""
+    users = data.get("users", [])
+    hidden = independent_landlord_users(data)
+    hidden.discard(current_user.get("user_id"))
+    return {u.get("user_id") for u in users
+            if u.get("user_id") and u.get("user_category") != "Super Administrator"
+            and u.get("user_id") not in hidden}

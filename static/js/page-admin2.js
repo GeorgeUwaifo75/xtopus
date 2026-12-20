@@ -91,18 +91,12 @@ function filterUsersByVisibility(users) {
             return true;
         }
         
-        // Administrator can see: Sub-Administrator, Agent, Tenant, User (but not other Administrators or Super Administrators)
+        // Administrators: the server already sends only the people in their
+        // scope (the whole organisation for an Administrator under the Super
+        // Admin; their own people for an independent one). Just never list
+        // the Super Administrator.
         if (currentUserCategory === 'Administrator') {
-            const category = user.user_category || 'User';
-            // Can see Sub-Administrator, Agent, Tenant, User
-            // Cannot see Super Administrator or Administrator (except themselves)
-            if (category === 'Super Administrator') {
-                return false;
-            }
-            if (category === 'Administrator' && user.user_id !== currentUser) {
-                return false;
-            }
-            return true;
+            return (user.user_category || 'User') !== 'Super Administrator';
         }
         
         // Sub-Administrator can see: Agent, Tenant, User (but not Administrators or Super Administrators)
@@ -135,7 +129,7 @@ function filterUsersByVisibility(users) {
 // ============================================
 let allUsers = [];
 let currentUserCategory = XT.userCategory;
-let currentFilterType = 'tenant'; // Default to tenant filter
+let currentFilterType = 'all'; // Default: everyone in scope
 
 // ============================================
 // LOAD ADMIN NOTIFICATIONS
@@ -444,7 +438,7 @@ async function loadAllUsers() {
         
         // Apply visibility filter first, then display with tenant filter by default
         const filteredUsers = filterUsersByVisibility(allUsers);
-        displayUsers(filteredUsers, 'tenant'); // Default to showing only active tenants
+        displayUsers(filteredUsers, 'all'); // Everyone in scope; filter buttons narrow it
     } catch (error) {
         container.innerHTML = `
             <div class="alert alert-error">❌ Error loading users: ${esc(error.message)}</div>
@@ -464,10 +458,9 @@ function displayUsers(users, filterType = 'all') {
     let filterLabel = 'All Users';
     
     if (filterType === 'tenant') {
-        displayUsers = users.filter(u => 
-            u.user_category === 'Tenant' && u.tenant_status === 'active'
-        );
-        filterLabel = 'Active Tenants';
+        // All tenants, whether active or still awaiting payment or signature
+        displayUsers = users.filter(u => u.user_category === 'Tenant');
+        filterLabel = 'Tenants';
     } else if (filterType === 'pending') {
         displayUsers = users.filter(u => 
             u.tenant_status === 'pending' || u.tenant_status === 'pending_payment' || u.tenant_status === 'pending_agreement'
@@ -781,7 +774,7 @@ function resetUserSearch() {
     
     // Reset with visibility filter and default to tenant view
     const filteredUsers = filterUsersByVisibility(allUsers);
-    displayUsers(filteredUsers, 'tenant'); // Default to showing tenants only
+    displayUsers(filteredUsers, 'all');
 }
 
 // ============================================
