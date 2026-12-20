@@ -475,6 +475,9 @@ async def process_rent_payment(user_id: str, reference: str, amount: float, meta
                 target_user["tenant_status"] = "active"
                 target_user["tenant_activated_by"] = "System (Payment)"
                 target_user["tenant_activated_at"] = now
+                # The tenancy runs for the dates on the signed agreement
+                from rent import apply_signed_agreement_dates
+                apply_signed_agreement_dates(data, target_user, property_id)
             else:
                 target_user["tenant_status"] = "pending_agreement"
                 target_user["awaiting_agreement_signature"] = True
@@ -525,7 +528,7 @@ Amount Paid: ₦{amount:,.2f}
 Reference: {reference}
 Payment Date: {datetime.now().strftime('%Y-%m-%d %H:%M')}
 
-{"Your tenancy is now active." if agreement_signed else "Please log in and sign your tenancy agreement to activate your tenancy."}
+{f"Your tenancy is now active: {target_user.get('rental_start_date')} to {target_user.get('rental_end_date')}, as in your signed agreement." if agreement_signed else "Please log in and sign your tenancy agreement to activate your tenancy."}
 
 Thank you for your payment!
 

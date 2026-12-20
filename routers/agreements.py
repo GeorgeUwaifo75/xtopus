@@ -875,6 +875,8 @@ async def sign_agreement(request: Request):
                     if u.get("tenant_status") == "pending_agreement" and \
                             u.get("assigned_property_id") in (None, agreement.get("property_id")):
                         u["tenant_status"] = "active"
+                        u["rental_start_date"] = agreement.get("start_date")
+                        u["rental_end_date"] = agreement.get("end_date")
                         u["tenant_activated_by"] = "System (Agreement Signed)"
                         u["tenant_activated_at"] = datetime.now().isoformat()
                         u["awaiting_agreement_signature"] = False

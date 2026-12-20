@@ -2069,6 +2069,9 @@ async def _admin_verify_and_activate(current_user: dict, user_id: str, payment_r
         target_user["tenant_status"] = "active"
         target_user["tenant_activated_by"] = current_user.get("user_id")
         target_user["tenant_activated_at"] = now
+        # The tenancy runs for the dates on the signed agreement
+        from rent import apply_signed_agreement_dates
+        apply_signed_agreement_dates(data, target_user, property_id)
     else:
         target_user["tenant_status"] = "pending_agreement"
         target_user["awaiting_agreement_signature"] = True
@@ -2151,7 +2154,7 @@ Xtopus Team
     return JSONResponse({
         "success": True,
         "activated": agreement_signed,
-        "message": (f"Tenant {user_id} activated successfully! Payment verified." if agreement_signed else
+        "message": (f"Tenant {user_id} activated successfully! Payment verified. Tenancy: {target_user.get('rental_start_date')} to {target_user.get('rental_end_date')} (as signed)." if agreement_signed else
                     f"Payment verified for {user_id}. They still need to sign the tenancy agreement before their tenancy is fully active."),
     })
 

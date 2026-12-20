@@ -93,3 +93,27 @@ def period_at_signing(start, end, months, signed_on: date = None) -> dict:
         return {"start_date": planned_start.isoformat(), "end_date": planned_end.isoformat(), "adjusted": False}
     new_start = signed_on.isoformat()
     return {"start_date": new_start, "end_date": rental_end_date(new_start, months), "adjusted": True}
+
+
+def apply_signed_agreement_dates(data: dict, user: dict, property_id=None):
+    """When a tenancy becomes active, its dates are the ones on the tenant's
+    signed agreement for the property (the latest signed, if several): they
+    are copied to the tenant's record and to the property. Returns that
+    agreement, or None if there is no signed agreement with dates."""
+    uid = user.get("user_id")
+    property_id = property_id or user.get("assigned_property_id")
+    signed = [a for a in data.get("agreements", [])
+              if a.get("tenant_id") == uid and a.get("signed") and a.get("start_date") and a.get("end_date")
+              and (not property_id or a.get("property_id") == property_id)]
+    if not signed:
+        return None
+    agreement = max(signed, key=lambda a: a.get("signed_at") or "")
+    start, end = str(agreement["start_date"])[:10], str(agreement["end_date"])[:10]
+    user["rental_start_date"], user["rental_end_date"] = start, end
+    pid = agreement.get("property_id") or property_id
+    for prop in data.get("properties", []):
+        if pid in (prop.get("_id"), prop.get("id")):
+            if prop.get("occupied_by") in (None, uid):
+                prop["rental_start_date"], prop["rental_end_date"] = start, end
+            break
+    return agreement
