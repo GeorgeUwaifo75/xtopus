@@ -2367,16 +2367,24 @@ async def delete_user(request: Request, user_id: str):
                 content={"success": False, "detail": "User has no valid ID"}
             )
         
-        # Delete the user using the database method
-        success = db.delete_collection_item("users", user_id_to_delete)
+        # Free anything the account held (properties, pending requests,
+        # unsigned agreements) and delete it, in one save
+        data = db.get_data()
+        released = release_tenant_everywhere(data, user_id, f"tenant {user_id} deleted by {current_user.get('user_id')}")
+        data["users"] = [u for u in data.get("users", []) if (u.get("_id") or u.get("id")) != user_id_to_delete]
+        success = db.update_data(data)
         
         if success:
-            logger.info(f"User '{user_id}' deleted successfully by {current_user.get('user_id')}")
+            logger.info(f"User '{user_id}' deleted successfully by {current_user.get('user_id')}; released: {released}")
+            message = f"User '{user_id}' deleted successfully"
+            if released:
+                message += f". Released: {', '.join(released)} (free to let again)."
             return JSONResponse(
                 status_code=200,
                 content={
                     "success": True,
-                    "message": f"User '{user_id}' deleted successfully"
+                    "message": message,
+                    "released_properties": released
                 }
             )
         else:
@@ -4536,6 +4544,95 @@ async def get_building_details(request: Request, building_id: str):
 
 
 # ============================================
+# RELEASING PROPERTIES
+# ============================================
+def property_occupancy(data: dict, property_item: dict) -> dict:
+    """Who holds a property: "vacant" (free to let), "occupied" (a tenant, or
+    someone approved / awaiting approval for it, still has it), or
+    "orphaned" (marked as let, but no such tenant any more, e.g. after the
+    tenant's account was deleted)."""
+    pid_keys = {property_item.get("_id"), property_item.get("id")} - {None}
+    users = data.get("users", [])
+    holder = next((u for u in users if u.get("assigned_property_id") in pid_keys
+                   and (u.get("user_category") == "Tenant" or u.get("tenant_status") in ("pending", "pending_payment", "pending_agreement", "active"))), None)
+    if holder:
+        name = f"{holder.get('first_name', '')} {holder.get('last_name', '')}".strip() or holder.get("user_id")
+        return {"state": "occupied", "tenant_id": holder.get("user_id"), "tenant_name": name}
+    occupant = property_item.get("occupied_by")
+    if occupant or not property_item.get("available", True):
+        return {"state": "orphaned", "tenant_id": occupant, "tenant_name": None}
+    return {"state": "vacant", "tenant_id": None, "tenant_name": None}
+
+
+def release_property_record(property_item: dict, reason: str):
+    """Make a property free to let again."""
+    property_item["available"] = True
+    for key in ("occupied_by", "rental_start_date", "rental_end_date"):
+        property_item.pop(key, None)
+    property_item["released_at"] = datetime.now().isoformat()
+    property_item["released_reason"] = reason
+    property_item["updated_at"] = datetime.now().isoformat()
+
+
+def release_tenant_everywhere(data: dict, user_id: str, reason: str) -> list:
+    """When a tenant's (or prospective tenant's) account goes: free every
+    property they held, cancel their pending assignment requests, and put
+    their unsigned agreements back to "unassigned" so the property's
+    agreement can go to the next tenant. Signed agreements stay as a record.
+    Returns the names of the properties released."""
+    user = next((u for u in data.get("users", []) if u.get("user_id") == user_id), None) or {}
+    held = {user.get("assigned_property_id")} - {None}
+    released = []
+    for prop in data.get("properties", []):
+        keys = {prop.get("_id"), prop.get("id")} - {None}
+        if prop.get("occupied_by") == user_id or (keys & held and prop.get("occupied_by") in (None, user_id) and not prop.get("available", True)):
+            release_property_record(prop, reason)
+            released.append(prop.get("name") or prop.get("_id"))
+    for req in data.get("tenant_requests", []):
+        if req.get("user_id") == user_id and req.get("status") == "pending":
+            req["status"] = "cancelled"
+            req["cancelled_reason"] = reason
+    for agreement in data.get("agreements", []):
+        if agreement.get("tenant_id") != user_id:
+            continue
+        if agreement.get("status") == "signed" or agreement.get("signed"):
+            agreement["tenant_deleted"] = True
+        else:
+            agreement.update(status="unassigned", tenant_id=None, tenant_name="",
+                             updated_at=datetime.now().isoformat())
+    return released
+
+
+@router.post("/release_property/{property_id}")
+async def release_property(request: Request, property_id: str):
+    """Free a property that is marked as let but has no tenant any more."""
+    try:
+        current_user = get_current_user(request)
+        if not current_user:
+            return JSONResponse(status_code=401, content={"success": False, "detail": "Not authenticated"})
+        data = db.get_data()
+        users = data.get("users", [])
+        property_item = _find_property(data.get("properties", []), property_id)
+        if not property_item:
+            return JSONResponse(status_code=404, content={"success": False, "detail": "Property not found"})
+        if not (can_modify_item(current_user, property_item, users) or _can_manage_property(current_user, property_item, users)):
+            return JSONResponse(status_code=403, content={"success": False, "detail": "You can't change this property"})
+        occupancy = property_occupancy(data, property_item)
+        if occupancy["state"] == "occupied":
+            return JSONResponse(status_code=409, content={"success": False,
+                "detail": f"{occupancy['tenant_name']} is still the tenant of this property. End or move their tenancy first."})
+        if occupancy["state"] == "vacant":
+            return JSONResponse({"success": True, "message": "This property is already free to let.", "already_vacant": True})
+        release_property_record(property_item, f"released by {current_user.get('user_id')} (no tenant)")
+        if not db.update_data(data):
+            return JSONResponse(status_code=500, content={"success": False, "detail": "Could not release the property"})
+        return JSONResponse({"success": True, "message": f"'{property_item.get('name')}' is free to let again."})
+    except Exception as e:
+        logger.error(f"Error releasing property: {e}")
+        return JSONResponse(status_code=500, content={"success": False, "detail": "Could not release the property"})
+
+
+# ============================================
 # GET PROPERTY DETAILS FOR EDIT - FIXED
 # ============================================
 @router.get("/get_property_details_for_edit/{property_id}")
@@ -4578,7 +4675,8 @@ async def get_property_details_for_edit(request: Request, property_id: str):
         
         return JSONResponse({
             "success": True,
-            "property": property_item
+            "property": property_item,
+            "occupancy": property_occupancy(db.get_data(), property_item)
         })
         
     except Exception as e:

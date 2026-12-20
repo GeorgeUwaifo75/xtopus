@@ -444,6 +444,43 @@ async function editBuilding(buildingId) {
 // PROPERTY EDIT FUNCTIONS
 // ============================================
 
+// Who holds the property, shown at the top of the Edit window. A property
+// marked as let with no tenant (for example after the tenant's account was
+// deleted) can be released here.
+function occupancyBox(occupancy, propertyId) {
+    if (occupancy.state === 'occupied') {
+        return `<div class="occupancy-box" style="padding:0.6rem 0.8rem; border-radius:8px; background:var(--surface-2); margin-bottom:0.75rem; font-size:0.9rem;">
+            <i class="fas fa-user" aria-hidden="true"></i> Let to <strong>${esc(occupancy.tenant_name)}</strong> (${esc(occupancy.tenant_id)})</div>`;
+    }
+    if (occupancy.state === 'orphaned') {
+        return `<div class="occupancy-box" id="occupancyBox" style="padding:0.75rem 0.9rem; border-radius:8px; border:1px solid var(--warning); background:var(--warning-tint); margin-bottom:0.75rem; font-size:0.9rem;">
+            <strong>Marked as let, but it has no tenant.</strong>
+            <div style="margin:0.25rem 0 0.6rem; color:var(--muted);">${occupancy.tenant_id
+                ? `The account it was let to (${esc(occupancy.tenant_id)}) no longer exists or isn't its tenant.`
+                : 'No tenant is assigned to it.'} Release it so it can be let again.</div>
+            <button type="button" class="btn btn-primary btn-sm" onclick="releaseProperty(this, '${escJs(propertyId)}')">
+                <i class="fas fa-unlock" aria-hidden="true"></i>Release property</button>
+        </div>`;
+    }
+    return `<div class="occupancy-box" style="padding:0.6rem 0.8rem; border-radius:8px; background:var(--success-tint); color:var(--success-ink); margin-bottom:0.75rem; font-size:0.9rem;">
+        <i class="fas fa-circle-check" aria-hidden="true"></i> Free to let</div>`;
+}
+
+async function releaseProperty(button, propertyId) {
+    showButtonSpinner(button);
+    try {
+        const data = await fetch(`/api/admin/release_property/${encodeURIComponent(propertyId)}`, { method: 'POST' }).then(r => r.json());
+        if (!data.success) throw new Error(data.detail || 'Could not release the property');
+        const box = document.getElementById('occupancyBox');
+        if (box) box.outerHTML = occupancyBox({ state: 'vacant' }, propertyId);
+        showToast(data.message, 'success');
+        if (typeof loadPropertiesForManagement === 'function') loadPropertiesForManagement();
+    } catch (err) {
+        showToast(err.message, 'error');
+        hideButtonSpinner(button);
+    }
+}
+
 async function editProperty(propertyId) {
     showToast('⏳ Loading property details...', 'info');
     
@@ -453,6 +490,7 @@ async function editProperty(propertyId) {
         
         if (data.success) {
             const prop = data.property;
+            const occupancy = data.occupancy || { state: 'vacant' };
             
             // Get all buildings for dropdown
             const buildingsResponse = await fetch('/api/admin/get_all_buildings');
@@ -489,6 +527,7 @@ async function editProperty(propertyId) {
                     <button onclick="document.getElementById('propertyEditForm').remove(); document.getElementById('editOverlay')?.remove();" 
                             style="background:var(--danger); color:white; border:none; border-radius:50%; width:30px; height:30px; cursor:pointer; font-size:1.2rem;">×</button>
                 </div>
+                ${occupancyBox(occupancy, propertyId)}
                 <form id="editPropertyForm" enctype="multipart/form-data">
                     <input type="text" name="name" value="${esc(prop.name || '')}" placeholder="Property Name" class="form-control" required style="margin-bottom:0.5rem;">
                     <textarea name="description" placeholder="Description" class="form-control" required style="margin-bottom:0.5rem;">${esc(prop.description || '')}</textarea>
