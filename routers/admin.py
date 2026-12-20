@@ -22,7 +22,7 @@ from database import db, new_id
 from security import security, public_user
 from access import (find_property as _find_property, can_manage_property as _can_manage_property,
                     managed_property_ids as _managed_property_ids,
-                    report_property_ids, report_staff_ids, REPORT_CATEGORIES, landlord_ids, house_owner_id, users_in_scope)
+                    report_property_ids, report_staff_ids, REPORT_CATEGORIES, landlord_ids, house_owner_id, users_in_scope, can_manage_account, is_protected_account)
 from notify import send_emailjs_notification, create_notification
 from models.user import UserCategory
 
@@ -2349,14 +2349,14 @@ async def delete_user(request: Request, user_id: str):
                 content={"success": False, "detail": "Cannot delete your own account"}
             )
         
-        # If current user is Administrator (not Super Admin), check if they created this user
-        if category == "Administrator":
-            created_by = target_user.get("created_by")
-            if created_by != current_user.get("user_id"):
-                return JSONResponse(
-                    status_code=403,
-                    content={"success": False, "detail": "You can only delete users you created"}
-                )
+        # Administrators: only accounts in their own team; other Administrators
+        # and their staff are protected
+        if category == "Administrator" and not can_manage_account(current_user, target_user, users):
+            return JSONResponse(
+                status_code=403,
+                content={"success": False, "detail": "This account is protected: it belongs to another Administrator's team"
+                         if is_protected_account(current_user, target_user, users) else "You can only delete users you created"}
+            )
         
         # Get the user's _id for deletion
         user_id_to_delete = target_user.get("_id") or target_user.get("id")
@@ -2758,6 +2758,8 @@ async def get_users_list(request: Request):
                 "created_by": u.get("created_by", ""),
                 "permissions": u.get("permissions") if u.get("user_category") in ("Sub-Administrator", "Agent") else None,
                 "can_edit_permissions": can_edit_permissions(current_user, u, users),
+                "protected": is_protected_account(current_user, u, users),
+                "can_manage": can_manage_account(current_user, u, users) and u.get("user_id") != current_user.get("user_id"),
                 "admin_mode": (("independent" if u.get("independent") else
                                 "super_admin" if house_owner_id(u, users) else "own")
                                if u.get("user_category") == "Administrator" else None),
@@ -3012,14 +3014,14 @@ async def manage_user_status(request: Request):
                 content={"success": False, "detail": "Cannot modify Super Administrator"}
             )
         
-        # If current user is Administrator (not Super Admin), check if they created this user
-        if category == "Administrator":
-            created_by = target_user.get("created_by")
-            if created_by != current_user.get("user_id"):
-                return JSONResponse(
-                    status_code=403,
-                    content={"success": False, "detail": "You can only manage users you created"}
-                )
+        # Administrators: only accounts in their own team (created by them or
+        # by someone below them); other Administrators and their staff are protected
+        if category == "Administrator" and not can_manage_account(current_user, target_user, users):
+            return JSONResponse(
+                status_code=403,
+                content={"success": False, "detail": "This account is protected: it belongs to another Administrator's team"
+                         if is_protected_account(current_user, target_user, users) else "You can only manage users you created"}
+            )
         
         new_status = "Active" if action == "activate" else "Inactive"
         target_user["activity_status"] = new_status

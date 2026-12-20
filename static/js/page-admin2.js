@@ -571,6 +571,9 @@ function displayUsers(users, filterType = 'all') {
         let canManage = true;
         const currentUser = XT.userId;
         
+        // Protected accounts (decided by the server): the Super Admin, other
+        // Administrators, and staff of other Administrators' teams
+        if (user.protected) canManage = false;
         // Prevent managing higher-level users
         if (currentUserCategory === 'Administrator') {
             if (category === 'Super Administrator' || (category === 'Administrator' && user.user_id !== currentUser)) {
@@ -625,10 +628,10 @@ function displayUsers(users, filterType = 'all') {
                 </td>
                 <td style="padding:0.75rem; text-align:center;">
                     <div style="display:flex; gap:0.5rem; justify-content:center; flex-wrap:wrap;">
-                        <button onclick="selectUserForManagement('${escJs(user.user_id)}')" 
+                        ${user.protected ? '' : `<button onclick="selectUserForManagement('${escJs(user.user_id)}')" 
                                 style="background:var(--accent); color:white; border:none; padding:0.3rem 0.8rem; border-radius:4px; cursor:pointer; font-size:0.8rem;">
                             Manage
-                        </button>
+                        </button>`}
                         ${permButton(user)}
                         ${canManage ? `
                         <button onclick="deleteUser('${escJs(user.user_id)}')" 
@@ -2112,9 +2115,11 @@ async function loadAllUsersForManagement() {
                 if (category === 'Super Administrator') {
                     canDelete = false;
                 }
-                if (currentCategory === 'Administrator' && user.created_by !== currentUser) {
+                // Administrators: their own team only (the server decides)
+                if (currentCategory === 'Administrator' && !user.can_manage) {
                     canDelete = false;
                 }
+                if (user.protected) canDelete = false;
                 
                 html += `
                     <tr style="border-bottom:1px solid var(--border); transition:background 0.2s;" 

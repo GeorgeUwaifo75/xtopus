@@ -302,3 +302,30 @@ def organisation_users(current_user: dict, data: dict) -> set:
     return {u.get("user_id") for u in users
             if u.get("user_id") and u.get("user_category") != "Super Administrator"
             and u.get("user_id") not in hidden}
+
+
+STAFF_AND_ADMIN = ("Super Administrator", "Administrator", "Sub-Administrator", "Agent")
+
+
+def can_manage_account(actor: dict, target: dict, users: list) -> bool:
+    """May the actor activate, deactivate or delete the target account? The
+    Super Admin: anyone but a Super Admin. Others: accounts in their own team
+    (created by them, or by someone below them)."""
+    if not actor or not target:
+        return False
+    if target.get("user_category") == "Super Administrator":
+        return False
+    if actor.get("user_category") == "Super Administrator":
+        return True
+    return actor.get("user_id") in superiors_of(target.get("user_id"), users)
+
+
+def is_protected_account(actor: dict, target: dict, users: list) -> bool:
+    """Shown as "Protected" in Manage Users: the Super Admin, other
+    Administrators, and Sub-Administrators and Agents belonging to another
+    Administrator's team. (Your own account and team are not protected.)"""
+    if not target or target.get("user_id") == (actor or {}).get("user_id"):
+        return False
+    if target.get("user_category") not in STAFF_AND_ADMIN:
+        return False
+    return not can_manage_account(actor, target, users)
