@@ -129,7 +129,7 @@ function filterUsersByVisibility(users) {
 // ============================================
 let allUsers = [];
 let currentUserCategory = XT.userCategory;
-let currentFilterType = 'all'; // Default: everyone in scope
+let currentFilterType = 'category'; // Default: the category dropdown (Tenant)
 
 // ============================================
 // LOAD ADMIN NOTIFICATIONS
@@ -437,8 +437,7 @@ async function loadAllUsers() {
         allUsers = data.users || [];
         
         // Apply visibility filter first, then display with tenant filter by default
-        const filteredUsers = filterUsersByVisibility(allUsers);
-        displayUsers(filteredUsers, 'all'); // Everyone in scope; filter buttons narrow it
+        searchUsers(); // follows the category dropdown, which starts on Tenant
     } catch (error) {
         container.innerHTML = `
             <div class="alert alert-error">❌ Error loading users: ${esc(error.message)}</div>
@@ -450,7 +449,7 @@ async function loadAllUsers() {
 // ============================================
 // DISPLAY USERS - Updated with filter label
 // ============================================
-function displayUsers(users, filterType = 'all') {
+function displayUsers(users, filterType = 'all', customLabel = '') {
     const container = document.getElementById('userListContainer');
     
     // Apply filter based on type
@@ -466,6 +465,8 @@ function displayUsers(users, filterType = 'all') {
             u.tenant_status === 'pending' || u.tenant_status === 'pending_payment' || u.tenant_status === 'pending_agreement'
         );
         filterLabel = 'Pending Users';
+    } else if (filterType === 'category') {
+        filterLabel = customLabel || 'All Users';   // already filtered by searchUsers
     } else {
         filterLabel = 'All Users';
     }
@@ -473,7 +474,7 @@ function displayUsers(users, filterType = 'all') {
     // Store current filter type
     currentFilterType = filterType;
     
-    if (!users || users.length === 0) {
+    if (!displayUsers || displayUsers.length === 0) {
         container.innerHTML = `
             <div style="text-align:center; padding:2rem; background:var(--surface-2); border-radius:8px;">
                 <p style="color:var(--muted);">No users found matching your criteria.</p>
@@ -482,6 +483,8 @@ function displayUsers(users, filterType = 'all') {
         return;
     }
     
+    // Quick buttons offer the views not currently shown
+    const showingCategory = filterType === 'pending' ? null : (document.getElementById('userCategoryFilter')?.value ?? '');
     // Add filter info header
     let html = `
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.75rem; flex-wrap:wrap;">
@@ -489,28 +492,9 @@ function displayUsers(users, filterType = 'all') {
                 Showing <strong>${esc(displayUsers.length)}</strong> user(s) - <span style="color:var(--accent);">${esc(filterLabel)}</span>
             </span>
             <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
-                ${filterType !== 'all' ? `
-                    <button onclick="displayUsers(filterUsersByVisibility(allUsers), 'all')" 
-                            style="background:var(--accent); color:white; border:none; padding:0.3rem 0.8rem; border-radius:4px; cursor:pointer; font-size:0.8rem;">
-                        Show All Users
-                    </button>
-                ` : `
-                    <button onclick="displayUsers(filterUsersByVisibility(allUsers), 'tenant')" 
-                            style="background:var(--success); color:white; border:none; padding:0.3rem 0.8rem; border-radius:4px; cursor:pointer; font-size:0.8rem;">
-                        Show Tenants Only
-                    </button>
-                `}
-                ${filterType !== 'pending' ? `
-                    <button onclick="displayUsers(filterUsersByVisibility(allUsers), 'pending')" 
-                            style="background:var(--warning); color:white; border:none; padding:0.3rem 0.8rem; border-radius:4px; cursor:pointer; font-size:0.8rem;">
-                        Show Pending
-                    </button>
-                ` : `
-                    <button onclick="displayUsers(filterUsersByVisibility(allUsers), 'tenant')" 
-                            style="background:var(--success); color:white; border:none; padding:0.3rem 0.8rem; border-radius:4px; cursor:pointer; font-size:0.8rem;">
-                        Show Tenants Only
-                    </button>
-                `}
+                ${showingCategory !== 'Tenant' || filterType === 'pending' ? `<button onclick="setUserCategoryFilter('Tenant')" style="background:var(--success); color:white; border:none; padding:0.3rem 0.8rem; border-radius:4px; cursor:pointer; font-size:0.8rem;">Show Tenants Only</button>` : ''}
+                ${showingCategory !== '' || filterType === 'pending' ? `<button onclick="setUserCategoryFilter('')" style="background:var(--accent); color:white; border:none; padding:0.3rem 0.8rem; border-radius:4px; cursor:pointer; font-size:0.8rem;">Show All Users</button>` : ''}
+                ${filterType !== 'pending' ? `<button onclick="setUserCategoryFilter('', 'pending')" style="background:var(--warning); color:white; border:none; padding:0.3rem 0.8rem; border-radius:4px; cursor:pointer; font-size:0.8rem;">Show Pending</button>` : ''}
             </div>
         </div>
         <div style="overflow-x:auto;">
@@ -652,7 +636,7 @@ function displayUsers(users, filterType = 'all') {
             </table>
         </div>
         <div style="margin-top:0.5rem; color:var(--muted); font-size:0.85rem;">
-            Showing ${esc(displayUsers.length)} user(s) ${esc(filterType === 'tenant' ? '(Active Tenants)' : filterType === 'pending' ? '(Pending)' : '(All Users)')}
+            Showing ${esc(displayUsers.length)} user(s) (${esc(filterLabel)})
         </div>
     `;
     
@@ -760,24 +744,32 @@ function searchUsers() {
         );
     }
     
-    // If no search or filters are applied, use the current filter type
-    // Otherwise show all matching users
-    if (searchTerm || categoryFilter || statusFilter) {
-        displayUsers(filteredUsers, 'all');
-    } else {
-        // Use the current filter type (default: 'tenant')
-        displayUsers(filteredUsers, currentFilterType);
+    const labels = { 'Tenant': 'Tenants', 'User': 'Regular Users', 'Agent': 'Agents', 'Sub-Administrator': 'Sub-Administrators',
+                     'Administrator': 'Administrators', 'Super Administrator': 'Super Administrators' };
+    let label = categoryFilter ? (labels[categoryFilter] || categoryFilter) : 'All Users';
+    if (statusFilter) label += ` · ${statusFilter}`;
+    if (searchTerm) label += ` · “${searchTerm}”`;
+    displayUsers(filteredUsers, 'category', label);
+}
+
+// The quick buttons above the list set the category dropdown, so the two agree
+function setUserCategoryFilter(category, mode) {
+    const select = document.getElementById('userCategoryFilter');
+    if (select) select.value = category;
+    if (mode === 'pending') {
+        document.getElementById('userSearchInput').value = '';
+        document.getElementById('userStatusFilter').value = '';
+        displayUsers(filterUsersByVisibility(allUsers), 'pending');
+        return;
     }
+    searchUsers();
 }
 
 function resetUserSearch() {
     document.getElementById('userSearchInput').value = '';
-    document.getElementById('userCategoryFilter').value = '';
+    document.getElementById('userCategoryFilter').value = 'Tenant';
     document.getElementById('userStatusFilter').value = '';
-    
-    // Reset with visibility filter and default to tenant view
-    const filteredUsers = filterUsersByVisibility(allUsers);
-    displayUsers(filteredUsers, 'all');
+    searchUsers(); // back to the default: tenants
 }
 
 // ============================================
@@ -2712,4 +2704,16 @@ function openPermissions(userId) {
     const sync = () => { row.style.display = sel.value === 'Administrator' ? 'flex' : 'none'; if (sel.value !== 'Administrator') document.getElementById('subAdminIndependent').checked = false; };
     sel.addEventListener('change', sync);
     sync();
+})();
+
+
+// Manage Users category list
+(function () {
+    const cat = document.getElementById('userCategoryFilter');
+    if (!cat) return;
+    // Only offer categories this account can actually see
+    if ((window.XT || {}).userCategory !== 'Super Administrator') {
+        cat.querySelector('option[value="Super Administrator"]')?.remove();
+    }
+    // (changing the filters or pressing Enter re-runs searchUsers: set up above)
 })();

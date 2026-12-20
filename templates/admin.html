@@ -651,15 +651,15 @@ document.addEventListener('DOMContentLoaded', loadDashboardStats);
             <input type="text" id="userSearchInput" placeholder="Search by User ID, Name, or Email..." class="form-control" style="width:100%;">
         </div>
         <div style="flex:1; min-width:150px;">
-            <select id="userCategoryFilter" class="form-control" style="width:100%;">
-                <option value="">All Categories</option>
-                <!-- Filter options will be dynamically populated based on user role -->
-                <option value="Super Administrator">Super Administrator</option>
-                <option value="Administrator">Administrator</option>
-                <option value="Sub-Administrator">Sub-Administrator</option>
-                <option value="Agent">Agent</option>
-                <option value="Tenant">Tenant</option>
+            <select id="userCategoryFilter" class="form-control" style="width:100%;" aria-label="Category">
+                <!-- Tenants by default; pick another category to see those users -->
+                <option value="Tenant" selected>Tenant</option>
                 <option value="User">Regular User</option>
+                <option value="Agent">Agent</option>
+                <option value="Sub-Administrator">Sub-Administrator</option>
+                <option value="Administrator">Administrator</option>
+                <option value="Super Administrator">Super Administrator</option>
+                <option value="">All Categories</option>
             </select>
         </div>
         <div style="flex:1; min-width:150px;">
