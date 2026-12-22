@@ -272,7 +272,7 @@ function displayReportModal(reportType, data) {
                 </span>
             </h2>
             
-            <div style="background:var(--surface-2); padding:1rem; border-radius:8px; margin:1rem 0;">
+            <div class="report-summary" style="background:var(--surface-2); padding:1rem; border-radius:8px; margin:1rem 0;">
                 <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap:1rem;">
                     <div><strong>Total Records:</strong> <span style="color:var(--accent);">${esc(data.count || data.data?.length || 0)}</span></div>
                     ${data.summary ? `<div><strong>Summary:</strong> ${esc(data.summary)}</div>` : ''}
@@ -291,6 +291,8 @@ function displayReportModal(reportType, data) {
             <div style="margin-top:1rem; display:flex; gap:0.5rem; flex-wrap:wrap;">
                 <button onclick="closeReportModal()" class="btn btn-secondary">Close</button>
                 <button onclick="exportReport('${escJs(reportType)}')" class="btn btn-primary" style="background:var(--success);">📥 Export CSV</button>
+                <button onclick="exportReportFile('${escJs(reportType)}', 'xlsx', this)" class="btn btn-primary" style="background:#1D6F42;">📊 Export Excel</button>
+                <button onclick="exportReportFile('${escJs(reportType)}', 'pdf', this)" class="btn btn-primary" style="background:#B3261E;">📄 Export PDF</button>
             </div>
         </div>
     `;
@@ -450,46 +452,63 @@ function closeReportModal() {
     if (modal) modal.style.display = 'none';
 }
 
-function exportReport(reportType) {
-    const modal = document.getElementById('reportModal');
-    if (!modal) return;
-    
+// The report table as plain text: headers, rows, and the report's title/summary
+function readReportTable() {
     const content = document.getElementById('reportContent');
-    if (!content) return;
-    
-    const table = content.querySelector('table');
-    if (!table) {
-        showToast('❌ No data to export', 'error');
-        return;
-    }
-    
-    // Convert table to CSV
-    let csv = '';
-    const rows = table.querySelectorAll('tr');
-    rows.forEach(row => {
-        const cells = row.querySelectorAll('th, td');
-        const rowData = [];
-        cells.forEach(cell => {
-            let text = cell.textContent.trim();
-            // Remove extra spaces and clean up
-            text = text.replace(/\s+/g, ' ').replace(/,/g, ';');
-            rowData.push(text);
-        });
-        csv += rowData.join(',') + '\n';
-    });
-    
-    // Download CSV
-    const blob = new Blob([csv], { type: 'text/csv' });
+    const table = content && content.querySelector('table');
+    if (!table) return null;
+    // Lines inside a cell (name / user ID, property / building) become "a · b"
+    const clean = el => (el.innerText || el.textContent).split(/\n+/).map(x => x.replace(/\s+/g, ' ').trim()).filter(Boolean).join(' · ');
+    const headers = [...table.querySelectorAll('thead th')].map(clean);
+    const rows = [...table.querySelectorAll('tbody tr')]
+        .map(tr => [...tr.querySelectorAll('td')].map(clean))
+        .filter(r => r.length && !(r.length === 1 && headers.length > 1));   // skip "no data" rows
+    const title = (document.querySelector('#reportModal h2 > span')?.textContent || 'Report').trim();
+    const summary = (document.querySelector('#reportModal .report-summary')?.textContent || '').replace(/\s+/g, ' ').trim();
+    return { headers: headers.length ? headers : (rows.shift() || []), rows, title, summary };
+}
+
+function _downloadBlob(blob, filename) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    a.href = url;
-    a.download = `${reportType}_report_${new Date().toISOString().slice(0,10)}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-    
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function exportReport(reportType) {
+    const t = readReportTable();
+    if (!t || !t.headers.length) { showToast('❌ No data to export', 'error'); return; }
+    // Quote every cell; a leading = + - @ is neutralised so spreadsheets don't run it as a formula
+    const q = v => { let s = String(v); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
+    const csv = '\ufeff' + [t.headers, ...t.rows].map(r => r.map(q).join(',')).join('\r\n');
+    _downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `${reportType}_report_${new Date().toISOString().slice(0, 10)}.csv`);
     showToast('✅ Report exported successfully!', 'success');
+}
+
+// Excel (.xlsx) or PDF, built by the server from the table on screen
+async function exportReportFile(reportType, format, button) {
+    const t = readReportTable();
+    if (!t || !t.headers.length) { showToast('❌ No data to export', 'error'); return; }
+    if (button) showButtonSpinner(button);
+    try {
+        const res = await fetch('/api/admin/reports/export', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ format, ...t })
+        });
+        if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            throw new Error(err.detail || 'Export failed');
+        }
+        const blob = await res.blob();
+        const name = (res.headers.get('Content-Disposition') || '').match(/filename="([^"]+)"/);
+        _downloadBlob(blob, name ? name[1] : `${reportType}_report.${format}`);
+        showToast(`✅ ${format === 'pdf' ? 'PDF' : 'Excel'} report downloaded`, 'success');
+    } catch (err) {
+        showToast(`❌ ${err.message}`, 'error');
+    } finally {
+        if (button) hideButtonSpinner(button);
+    }
 }
 
 

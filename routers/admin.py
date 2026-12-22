@@ -11,6 +11,7 @@ from firebase_admin import credentials, storage, initialize_app
 from firebase_admin import auth as firebase_auth
 import tempfile
 import json
+import re
 from rent import apply_rent_terms, rent_terms, rental_end_date
 import base64
 
@@ -5239,6 +5240,43 @@ async def get_profit_loss_report(request: Request):
 # ============================================
 # REPORT ENDPOINTS - AGENTS, BUILDINGS, PROPERTIES
 # ============================================
+
+@router.post("/reports/export")
+async def export_report(request: Request):
+    """Export the report the user is looking at as Excel (.xlsx) or PDF. The
+    report window sends the table it shows (headers and rows of text)."""
+    from fastapi.responses import Response
+    from report_export import build_xlsx, build_pdf
+    current_user = get_current_user(request)
+    if not current_user:
+        return JSONResponse(status_code=401, content={"success": False, "detail": "Not authenticated"})
+    if current_user.get("user_category") not in REPORT_CATEGORIES:
+        return JSONResponse(status_code=403, content={"success": False, "detail": "Access denied"})
+    try:
+        body = await request.json()
+    except Exception:
+        return JSONResponse(status_code=400, content={"success": False, "detail": "Nothing to export"})
+    fmt = str(body.get("format", "")).lower()
+    if fmt not in ("xlsx", "pdf"):
+        return JSONResponse(status_code=400, content={"success": False, "detail": "Choose Excel or PDF"})
+    clip = lambda v, n=1000: str(v if v is not None else "")[:n]
+    headers = [clip(h, 200) for h in (body.get("headers") or [])][:40]
+    rows = [[clip(c) for c in (r or [])][:40] for r in (body.get("rows") or [])][:10000]
+    title = clip(body.get("title") or "Report", 120)
+    summary = clip(body.get("summary") or "", 300)
+    if not headers:
+        return JSONResponse(status_code=400, content={"success": False, "detail": "Nothing to export"})
+    safe = re.sub(r"[^A-Za-z0-9]+", "_", title).strip("_").lower() or "report"
+    name = f"{safe}_{datetime.now().strftime('%Y-%m-%d')}.{fmt}"
+    if fmt == "xlsx":
+        content = build_xlsx(title, headers, rows, summary)
+        media = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    else:
+        content = build_pdf(title, headers, rows, summary)
+        media = "application/pdf"
+    return Response(content=content, media_type=media,
+                    headers={"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"})
+
 
 @router.get("/reports/tenants")
 async def get_tenants_report(request: Request):
