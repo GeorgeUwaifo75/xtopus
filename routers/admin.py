@@ -3251,13 +3251,19 @@ async def get_admin_dashboard_stats(request: Request):
             if not chat.get("read", False):
                 new_messages += 1
         
+        # The headline tiles, counted the same way as the dashboard page
+        from access import admin_portfolio
+        p_buildings, p_properties, p_active = admin_portfolio(current_user, db.get_data())
         return JSONResponse({
             "success": True,
             "stats": {
                 "pending_tenants": len(pending_tenants),
                 "pending_payments": len(pending_payments),
                 "pending_agreements": len(pending_agreements),
-                "new_messages": new_messages
+                "new_messages": new_messages,
+                "properties": len(p_properties),
+                "buildings": len(p_buildings),
+                "active_tenants": len(p_active),
             }
         })
         

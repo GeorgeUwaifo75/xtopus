@@ -66,13 +66,13 @@
     <div class="kpi">
         <span class="kpi-label">Properties</span>
         <span class="kpi-value" id="statProperties">{{ prop_count }}</span>
-        <span class="kpi-note">in <span id="statBuildings">{{ buildings|length }}</span> building{{ '' if buildings|length == 1 else 's' }}</span>
+        <span class="kpi-note">in <span id="statBuildings">{{ buildings|length }}</span> <span id="statBuildingsWord">building{{ '' if buildings|length == 1 else 's' }}</span></span>
     </div>
     <div class="kpi">
         <span class="kpi-label">Active tenants</span>
         <span class="kpi-value" id="statTenants">{{ tenant_count }}</span>
         {% set occ = ((tenant_count * 100 / prop_count) if prop_count else 0) | round | int %}
-        <span class="meter" role="img" aria-label="Occupancy {{ occ if occ <= 100 else 100 }}%"><span style="width: {{ occ if occ <= 100 else 100 }}%"></span></span>
+        <span class="meter" id="statOccupancy" role="img" aria-label="Occupancy {{ occ if occ <= 100 else 100 }}%"><span style="width: {{ occ if occ <= 100 else 100 }}%"></span></span>
     </div>
     <div class="kpi">
         <span class="kpi-label">Payments to verify</span>
@@ -178,6 +178,17 @@ async function loadDashboardStats() {
     } catch (e) { console.error('Error loading dashboard stats:', e); }
 
     const n = k => Number(stats[k] || 0);
+    // Headline tiles (drawn by the server at page load; kept current here)
+    if ('active_tenants' in stats) {
+        const set = (id, v) => { const el = document.getElementById(id); if (el && el.textContent !== String(v)) { el.textContent = v; el.classList.remove('kpi-bump'); void el.offsetWidth; el.classList.add('kpi-bump'); } };
+        set('statProperties', n('properties'));
+        set('statTenants', n('active_tenants'));
+        const b = document.getElementById('statBuildings');
+        if (b) { b.textContent = n('buildings'); document.getElementById('statBuildingsWord').textContent = n('buildings') === 1 ? 'building' : 'buildings'; }
+        const occ = n('properties') ? Math.min(100, Math.round(n('active_tenants') * 100 / n('properties'))) : 0;
+        const meter = document.getElementById('statOccupancy');
+        if (meter) { meter.setAttribute('aria-label', `Occupancy ${occ}%`); meter.firstElementChild.style.width = occ + '%'; }
+    }
     document.getElementById('statPendingTenants').textContent = n('pending_tenants');
     document.getElementById('statPendingPayments').textContent = n('pending_payments');
     document.getElementById('statPendingAgreements').textContent = n('pending_agreements');

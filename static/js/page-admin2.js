@@ -1244,10 +1244,14 @@ async function verifyPaymentAndActivate(userId) {
             if (!data.success) throw new Error(data.detail || 'Could not verify the payment');
             overlay.remove();
             showToast(data.activated ? `${name}'s tenancy is now active.` : 'Payment verified. Waiting for the tenant to sign the agreement.', 'success');
+            // Refresh everything the payment changes: the headline tiles (active
+            // tenants, occupancy), counters, lists and the getting-started guide
             loadPendingPayments();
-            ['loadDashboardStats', 'loadAllUsers', 'loadAgreementsList', 'updateNotificationBadge'].forEach(fn => {
+            ['loadDashboardStats', 'loadAllUsers', 'loadAgreementsList', 'updateNotificationBadge', 'loadTenantsReport',
+             'loadTenanciesNeedingAgreement', 'loadPendingTenantRequests'].forEach(fn => {
                 if (typeof window[fn] === 'function') { try { window[fn](); } catch (err) { /* ignore */ } }
             });
+            if (window.XTOnboarding) XTOnboarding.reload();
         } catch (err) {
             document.getElementById('payVerifyResult').innerHTML = `<div class="alert alert-danger">${esc(err.message)}</div>`;
             hideButtonSpinner(button);

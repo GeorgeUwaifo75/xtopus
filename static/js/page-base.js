@@ -1329,7 +1329,7 @@ async function changeAccountType() {
     if (!window.XT || !window.XT.loggedIn || !window.EventSource) return;
     // Notifications that change what a tenant / user dashboard shows
     const PAGE_CHANGING = /^(tenant_|agreement_|payment|rent_|tenancy|property_request_declined|role_upgrade|account_type_changed|permissions_changed)/;
-    const REFRESHERS = ['loadDashboardStats', 'loadPendingTenantRequests', 'loadPendingPayments', 'loadPropertyRequests', 'loadRoleUpgradeRequests',
+    const REFRESHERS = ['loadDashboardStats', 'loadTenantsReport', 'loadPendingTenantRequests', 'loadPendingPayments', 'loadPropertyRequests', 'loadRoleUpgradeRequests',
                         'loadTenanciesNeedingAgreement', 'loadTenantComplaints', 'loadAdminComplaints', 'loadAgreementsList'];
     let refreshTimer = null;
 

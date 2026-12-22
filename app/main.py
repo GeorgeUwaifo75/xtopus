@@ -124,7 +124,7 @@ def _days_until(value):
         return None
 
 
-from access import team_owner_id, has_create_permission, landlord_ids, house_owner_id
+from access import team_owner_id, has_create_permission, landlord_ids, house_owner_id, admin_portfolio
 from regions import COUNTRIES as _COUNTRIES, DEFAULT_COUNTRY as _DEFAULT_COUNTRY
 templates.env.globals["COUNTRIES"] = _COUNTRIES
 templates.env.tests["startingwith"] = lambda value, prefix: str(value).startswith(prefix)
@@ -323,25 +323,16 @@ async def dashboard(request: Request):
         
     elif user_category == "Administrator":
         user_id = user.get("user_id")
-        # The landlord's team: buildings they or their own staff created
-        all_users = db.get_collection("users")
-        # (an Administrator under the Super Admin also runs the Super Admin's own)
-        portfolio = landlord_ids(user, all_users)
-        under_super_admin = bool(house_owner_id(user, all_users))
-        admin_buildings = [b for b in buildings
-                           if team_owner_id(b.get("created_by"), all_users) in portfolio
-                           or (under_super_admin and not b.get("created_by"))]
-        building_ids = [b.get("_id") for b in admin_buildings]
-        admin_properties = [p for p in all_properties if p.get("building_id") in building_ids]
-        
+        # The landlord's team's buildings and properties (an Administrator
+        # under the Super Admin also runs the Super Admin's own)
+        admin_buildings, admin_properties, admin_active = admin_portfolio(user, db.get_data())
         admin_property_ids = {x for p in admin_properties for x in (p.get("_id"), p.get("id")) if x}
         dashboard_template = "admin.html"
         context.update({
             "document_tenants": [t for t in document_tenants if t.get("assigned_property_id") in admin_property_ids],
             "buildings": admin_buildings,
             "properties": admin_properties,
-            "tenants": [t for t in tenants if t.get("user_category") == "Tenant" and t.get("tenant_status") == "active"
-                        and t.get("assigned_property_id") in admin_property_ids],
+            "tenants": admin_active,
             "pending_tenants": pending_tenants,
             "is_independent": bool(user.get("independent")),
         })

@@ -662,3 +662,7 @@ table { border-collapse: collapse; }
 @media (max-width: 480px) { .rent-fields { grid-template-columns: 1fr; } }
 .row:has(.rent-period-hint), div[style*="display:flex"]:has(> div > .rent-period-hint) { align-items: flex-start !important; }
 .rent-period-hint { font-size: 0.78rem; line-height: 1.35; }
+
+/* A dashboard figure that just changed */
+@keyframes kpiBump { 0% { color: var(--success); transform: scale(1.12); } 100% { transform: scale(1); } }
+.kpi-bump { display: inline-block; animation: kpiBump 0.9s ease-out; }

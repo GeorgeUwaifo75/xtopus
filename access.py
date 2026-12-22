@@ -329,3 +329,26 @@ def is_protected_account(actor: dict, target: dict, users: list) -> bool:
     if target.get("user_category") not in STAFF_AND_ADMIN:
         return False
     return not can_manage_account(actor, target, users)
+
+
+def admin_portfolio(user: dict, data: dict):
+    """The buildings and properties on an administrator's dashboard, and the
+    active tenants of those properties. The Super Admin: everything. An
+    Administrator: their team's buildings (plus the Super Admin's own, and
+    older ones with no creator, for an Administrator under the Super Admin)
+    and the properties in them. Returns (buildings, properties, active_tenants)."""
+    buildings = data.get("buildings", [])
+    properties = data.get("properties", [])
+    users = data.get("users", [])
+    if user.get("user_category") != "Super Administrator":
+        portfolio = landlord_ids(user, users)
+        under_super_admin = bool(house_owner_id(user, users))
+        buildings = [b for b in buildings
+                     if team_owner_id(b.get("created_by"), users) in portfolio
+                     or (under_super_admin and not b.get("created_by"))]
+        building_ids = {b.get("_id") for b in buildings}
+        properties = [p for p in properties if p.get("building_id") in building_ids]
+    property_ids = {x for p in properties for x in (p.get("_id"), p.get("id")) if x}
+    active = [u for u in users if u.get("user_category") == "Tenant" and u.get("tenant_status") == "active"
+              and (user.get("user_category") == "Super Administrator" or u.get("assigned_property_id") in property_ids)]
+    return buildings, properties, active
