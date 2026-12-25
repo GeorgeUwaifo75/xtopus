@@ -909,6 +909,12 @@ async def create_agent(request: Request):
             "profile_photo": None,
             "inherited_paid_status": payment_status == "paid"
         }
+        # Commission (% of tenants' rent); only Administrators set it
+        from commissions import parse_rate
+        rate = parse_rate(data.get("commission_rate")) if current_user.get("user_category") in ("Super Administrator", "Administrator") else 0.0
+        if rate is None:
+            return JSONResponse(status_code=400, content={"success": False, "detail": "Commission must be a percentage from 0 to 100"})
+        new_user["commission_rate"] = rate
         
         success = db.add_to_collection("users", new_user)
         
@@ -1088,6 +1094,13 @@ async def create_sub_admin(request: Request):
         }
         if user_category == "Administrator":
             new_user["independent"] = independent
+        else:
+            # Commission (% of tenants' rent); only Administrators set it
+            from commissions import parse_rate
+            rate = parse_rate(data.get("commission_rate")) if current_user.get("user_category") in ("Super Administrator", "Administrator") else 0.0
+            if rate is None:
+                return JSONResponse(status_code=400, content={"success": False, "detail": "Commission must be a percentage from 0 to 100"})
+            new_user["commission_rate"] = rate
         
         success = db.add_to_collection("users", new_user)
         
@@ -2094,8 +2107,17 @@ async def _admin_verify_and_activate(current_user: dict, user_id: str, payment_r
     if property_item:
         property_item["payment_verified"] = True
         property_item["payment_verified_at"] = now
+    # Commission for the Sub-Administrator or Agent who processed this tenant
+    from commissions import record_commission
+    commission = record_commission(data, target_user, property_id, target_user.get("rent_amount", 0),
+                                   payment_reference, "offline (verified by " + str(current_user.get("user_id")) + ")")
     if not db.update_data(data):
         return JSONResponse(status_code=500, content={"success": False, "detail": "Failed to activate tenant"})
+    if commission:
+        create_notification(commission["staff_id"], "commission_earned",
+            f"💼 You've earned a commission of ₦{commission['amount']:,.2f} ({commission['rate']:g}% of ₦{commission['rent_amount']:,.0f}) "
+            f"on {commission['tenant_name']}'s rent for '{commission['property_name']}'. It will be paid by the Administrator.",
+            {"commission_id": commission["_id"]})
 
     property_name = target_user.get("assigned_property_name", "Property")
     if agreement_signed:
@@ -2646,6 +2668,141 @@ async def set_admin_independence(request: Request):
         return JSONResponse(status_code=500, content={"success": False, "detail": "Could not save the change"})
 
 
+# ============================================
+# COMMISSIONS
+# ============================================
+@router.post("/set_commission_rate")
+async def set_commission_rate(request: Request):
+    """Administrators: set a Sub-Administrator's or Agent's commission (% of rent)."""
+    from commissions import parse_rate
+    current_user = get_current_user(request)
+    if not current_user:
+        return JSONResponse(status_code=401, content={"success": False, "detail": "Not authenticated"})
+    if current_user.get("user_category") not in ("Super Administrator", "Administrator"):
+        return JSONResponse(status_code=403, content={"success": False, "detail": "Only Administrators can set commissions"})
+    body = await request.json()
+    data = db.get_data()
+    users = data.get("users", [])
+    target = next((u for u in users if u.get("user_id") == body.get("user_id")), None)
+    if not target or target.get("user_category") not in ("Sub-Administrator", "Agent"):
+        return JSONResponse(status_code=404, content={"success": False, "detail": "Commissions apply to Sub-Administrators and Agents"})
+    if not can_manage_account(current_user, target, users):
+        return JSONResponse(status_code=403, content={"success": False, "detail": "This account belongs to another Administrator's team"})
+    rate = parse_rate(body.get("commission_rate"))
+    if rate is None:
+        return JSONResponse(status_code=400, content={"success": False, "detail": "Commission must be a percentage from 0 to 100"})
+    old = float(target.get("commission_rate") or 0)
+    target["commission_rate"] = rate
+    target["commission_updated_by"] = current_user.get("user_id")
+    target["updated_at"] = datetime.now().isoformat()
+    if not db.update_data(data):
+        return JSONResponse(status_code=500, content={"success": False, "detail": "Could not save the commission"})
+    if rate != old:
+        create_notification(target["user_id"], "commission_rate_changed",
+            f"Your commission is now {rate:g}% of the rent of tenants you process." if rate else "You no longer earn a commission on tenants you process.")
+    return JSONResponse({"success": True, "commission_rate": rate,
+                         "message": f"{target['user_id']}'s commission is now {rate:g}%."})
+
+
+def _commissions_visible(current_user: dict, data: dict) -> list:
+    """Super Admin: all. Administrators: commissions on properties they
+    manage. Sub-Administrators and Agents: their own."""
+    commissions = data.get("commissions", [])
+    category = current_user.get("user_category")
+    if category == "Super Administrator":
+        return list(commissions)
+    if category == "Administrator":
+        managed = report_property_ids(current_user, data) or set()
+        return [c for c in commissions if c.get("property_id") in managed]
+    return [c for c in commissions if c.get("staff_id") == current_user.get("user_id")]
+
+
+@router.get("/commissions")
+async def list_commissions(request: Request, status: str = "", staff_id: str = ""):
+    current_user = get_current_user(request)
+    if not current_user:
+        return JSONResponse(status_code=401, content={"success": False, "detail": "Not authenticated"})
+    if current_user.get("user_category") not in REPORT_CATEGORIES:
+        return JSONResponse(status_code=403, content={"success": False, "detail": "Access denied"})
+    items = _commissions_visible(current_user, db.get_data())
+    staff = sorted({(c.get("staff_id"), c.get("staff_name"), c.get("staff_category")) for c in items}, key=lambda x: (x[1] or "").lower())
+    totals = {"unpaid": round(sum(c.get("amount", 0) for c in items if c.get("status") != "paid"), 2),
+              "paid": round(sum(c.get("amount", 0) for c in items if c.get("status") == "paid"), 2),
+              "unpaid_count": sum(1 for c in items if c.get("status") != "paid")}
+    if status in ("paid", "unpaid"):
+        items = [c for c in items if (c.get("status") == "paid") == (status == "paid")]
+    if staff_id:
+        items = [c for c in items if c.get("staff_id") == staff_id]
+    items.sort(key=lambda c: (c.get("status") == "paid", c.get("earned_at") or ""), reverse=False)
+    items = sorted(items, key=lambda c: c.get("earned_at") or "", reverse=True)
+    items.sort(key=lambda c: c.get("status") == "paid")
+    return JSONResponse({"success": True, "commissions": items, "totals": totals,
+                         "staff": [{"user_id": a, "name": b, "category": c} for a, b, c in staff],
+                         "can_pay": current_user.get("user_category") in ("Super Administrator", "Administrator")})
+
+
+@router.post("/commissions/pay")
+async def pay_commissions_endpoint(request: Request):
+    """Pay commissions: some (commission_ids), or every unpaid one in view
+    (all_unpaid, optionally for one staff_id). Each payment becomes a
+    "Commission" expense."""
+    from commissions import pay_commissions
+    current_user = get_current_user(request)
+    if not current_user:
+        return JSONResponse(status_code=401, content={"success": False, "detail": "Not authenticated"})
+    if current_user.get("user_category") not in ("Super Administrator", "Administrator"):
+        return JSONResponse(status_code=403, content={"success": False, "detail": "Only Administrators can pay commissions"})
+    body = await request.json()
+    data = db.get_data()
+    visible = {c.get("_id"): c for c in _commissions_visible(current_user, data)}
+    if body.get("all_unpaid"):
+        chosen = [c for c in visible.values() if c.get("status") != "paid"
+                  and (not body.get("staff_id") or c.get("staff_id") == body.get("staff_id"))]
+    else:
+        ids = [str(i) for i in (body.get("commission_ids") or [])]
+        missing = [i for i in ids if i not in visible]
+        if missing:
+            return JSONResponse(status_code=403, content={"success": False, "detail": "Some of those commissions aren't yours to pay"})
+        chosen = [visible[i] for i in ids]
+        if any(c.get("status") == "paid" for c in chosen):
+            return JSONResponse(status_code=409, content={"success": False, "detail": "Some of those commissions are already paid"})
+    if not chosen:
+        return JSONResponse(status_code=400, content={"success": False, "detail": "No unpaid commissions to pay"})
+    method = str(body.get("method") or "Bank transfer")[:40]
+    reference = str(body.get("reference") or "")[:100]
+    note = str(body.get("note") or "")[:300]
+    paid_on = str(body.get("paid_on") or datetime.now().date().isoformat())[:10]
+    try:
+        datetime.strptime(paid_on, "%Y-%m-%d")
+    except ValueError:
+        return JSONResponse(status_code=400, content={"success": False, "detail": "Payment date must be YYYY-MM-DD"})
+    expenses = pay_commissions(data, chosen, current_user, method, reference, paid_on, note)
+    if not db.update_data(data):
+        return JSONResponse(status_code=500, content={"success": False, "detail": "Could not record the payment"})
+    for e in expenses:
+        create_notification(e["staff_id"], "commission_paid",
+            f"💰 Commission of ₦{e['amount']:,.2f} paid to you ({len(e['commission_ids'])} tenanc{'y' if len(e['commission_ids']) == 1 else 'ies'}) by "
+            f"{current_user.get('user_id')}" + (f", ref {reference}" if reference else "") + ".",
+            {"expense_id": e["_id"]})
+    total = sum(e["amount"] for e in expenses)
+    return JSONResponse({"success": True, "paid": len(chosen), "total": total, "expenses": [e["_id"] for e in expenses],
+        "message": f"Paid ₦{total:,.2f} in commission to {len(expenses)} account{'s' if len(expenses) != 1 else ''}. Recorded as expenses."})
+
+
+@router.get("/reports/commissions")
+async def get_commissions_report(request: Request):
+    current_user = get_current_user(request)
+    if not current_user:
+        return JSONResponse(status_code=401, content={"success": False, "detail": "Not authenticated"})
+    if current_user.get("user_category") not in REPORT_CATEGORIES:
+        return JSONResponse(status_code=403, content={"success": False, "detail": "Access denied"})
+    items = sorted(_commissions_visible(current_user, db.get_data()), key=lambda c: c.get("earned_at") or "", reverse=True)
+    unpaid = sum(c.get("amount", 0) for c in items if c.get("status") != "paid")
+    paid = sum(c.get("amount", 0) for c in items if c.get("status") == "paid")
+    return JSONResponse({"success": True, "data": items, "count": len(items),
+                         "summary": f"{len(items)} commission(s): ₦{paid:,.2f} paid, ₦{unpaid:,.2f} unpaid"})
+
+
 @router.post("/update_staff_permissions")
 async def update_staff_permissions(request: Request):
     """Add or remove permissions on a Sub-Administrator or Agent account."""
@@ -2770,6 +2927,10 @@ async def get_users_list(request: Request):
                 "permissions": u.get("permissions") if u.get("user_category") in ("Sub-Administrator", "Agent") else None,
                 "can_edit_permissions": can_edit_permissions(current_user, u, users),
                 "protected": is_protected_account(current_user, u, users),
+                "commission_rate": (float(u.get("commission_rate") or 0) if u.get("user_category") in ("Sub-Administrator", "Agent") else None),
+                "can_set_commission": (u.get("user_category") in ("Sub-Administrator", "Agent")
+                                       and current_user.get("user_category") in ("Super Administrator", "Administrator")
+                                       and can_manage_account(current_user, u, users)),
                 "can_manage": can_manage_account(current_user, u, users) and u.get("user_id") != current_user.get("user_id"),
                 "admin_mode": (("independent" if u.get("independent") else
                                 "super_admin" if house_owner_id(u, users) else "own")
@@ -3264,6 +3425,7 @@ async def get_admin_dashboard_stats(request: Request):
                 "properties": len(p_properties),
                 "buildings": len(p_buildings),
                 "active_tenants": len(p_active),
+                "unpaid_commissions": sum(1 for c in _commissions_visible(current_user, db.get_data()) if c.get("status") != "paid"),
             }
         })
         
@@ -5135,7 +5297,8 @@ async def get_additional_expenses_report(request: Request):
         if managed is not None:
             complaint_property = {c.get("_id"): c.get("property_id") for c in data.get("complaints", [])}
             expenses = [e for e in expenses if e.get("created_by") == current_user.get("user_id")
-                        or complaint_property.get(e.get("complaint_id")) in managed]
+                        or complaint_property.get(e.get("complaint_id")) in managed
+                        or e.get("property_id") in managed or set(e.get("property_ids") or []) & managed]
         
         # Sort by created_at descending
         expenses.sort(key=lambda x: x.get("created_at", ""), reverse=True)
@@ -5186,7 +5349,8 @@ async def get_profit_loss_report(request: Request):
             payments = [p for p in payments if p.get("payment_type") != "plan_upgrade"
                         and p.get("property_id") in managed]
             expenses = [e for e in expenses if e.get("created_by") == current_user.get("user_id")
-                        or complaint_property.get(e.get("complaint_id")) in managed]
+                        or complaint_property.get(e.get("complaint_id")) in managed
+                        or e.get("property_id") in managed or set(e.get("property_ids") or []) & managed]
         
         # Calculate total income (verified payments)
         total_income = sum(p.get("amount", 0) for p in payments if p.get("status") == "verified")

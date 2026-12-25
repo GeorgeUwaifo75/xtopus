@@ -498,7 +498,15 @@ async def process_rent_payment(user_id: str, reference: str, amount: float, meta
             property_item["payment_verified"] = True
             property_item["payment_verified_at"] = now
             property_item["payment_reference"] = reference
+        # Commission for the Sub-Administrator or Agent who processed this tenant
+        from commissions import record_commission
+        commission = record_commission(data, target_user, property_id, amount, reference, "Paystack")
         db.update_data(data)
+        if commission:
+            create_notification(commission["staff_id"], "commission_earned",
+                f"💼 You've earned a commission of ₦{commission['amount']:,.2f} ({commission['rate']:g}% of ₦{commission['rent_amount']:,.0f}) "
+                f"on {commission['tenant_name']}'s rent for '{commission['property_name']}'. It will be paid by the Administrator.",
+                {"commission_id": commission["_id"]})
 
         if not agreement_signed:
             create_notification(

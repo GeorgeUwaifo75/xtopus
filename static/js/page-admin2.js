@@ -1394,6 +1394,7 @@ document.getElementById('createSubAdminForm')?.addEventListener('submit', functi
         username: document.getElementById('subAdminUsername').value,
         user_category: userCategory,
         independent: userCategory === 'Administrator' && !!document.getElementById('subAdminIndependent')?.checked,
+        commission_rate: userCategory === 'Administrator' ? 0 : Number(document.getElementById('subAdminCommission')?.value || 0),
         permissions: {
             can_create_agents: document.getElementById('subCanCreateAgents').checked,
             can_create_buildings: document.getElementById('subCanCreateBuildings').checked,
@@ -1454,7 +1455,8 @@ document.getElementById('createAgentForm')?.addEventListener('submit', function(
         first_name: document.getElementById('agentFirstName').value,
         last_name: document.getElementById('agentLastName').value,
         password: document.getElementById('agentPassword').value,
-        username: document.getElementById('agentUsername').value
+        username: document.getElementById('agentUsername').value,
+        commission_rate: Number(document.getElementById('agentCommission')?.value || 0)
     };
     
     if (submitButton) {
@@ -2634,12 +2636,66 @@ async function setAdminIndependence(button, userId, independent) {
     }
 }
 
+function commissionSummary(user) {
+    if (user.commission_rate === null || user.commission_rate === undefined) return '';
+    const rate = Number(user.commission_rate || 0);
+    return `<div class="muted commission-line" data-commission-user="${esc(user.user_id)}" style="font-size:12px; margin-top:0.2rem;">
+        Commission: <strong>${esc(rate.toLocaleString(undefined, { maximumFractionDigits: 2 }))}%</strong>
+        ${user.can_set_commission ? `<button type="button" class="btn btn-ghost btn-sm" onclick="editCommission('${escJs(user.user_id)}', ${rate})">Change</button>` : ''}</div>`;
+}
+
+// Change a Sub-Administrator's or Agent's commission (Administrators)
+function editCommission(userId, current) {
+    document.getElementById('commissionRateDialog')?.remove();
+    const overlay = document.createElement('div');
+    overlay.id = 'commissionRateDialog';
+    overlay.className = 'xt-modal-overlay';
+    overlay.innerHTML = `
+        <div class="xt-modal" role="dialog" aria-modal="true" aria-labelledby="crTitle" style="max-width:420px;">
+            <h3 id="crTitle" style="margin:0 0 0.5rem;">Commission for ${esc(userId)}</h3>
+            <form id="crForm" class="stack">
+                <label for="crRate">Percentage of the rent of tenants they process</label>
+                <span class="input-suffix"><input type="number" id="crRate" class="form-control" min="0" max="100" step="0.01" value="${esc(current)}" required><span>%</span></span>
+                <p class="muted" id="crExample" style="margin:0; font-size:0.85rem;"></p>
+                <p class="muted" style="margin:0; font-size:0.85rem;">Applies to rent confirmed from now on. Commissions already earned keep their rate.</p>
+                <div id="crResult"></div>
+                <div class="row" style="gap:0.5rem;">
+                    <button type="submit" class="btn btn-primary" style="flex:1;">Save</button>
+                    <button type="button" class="btn btn-ghost" data-close>Cancel</button>
+                </div>
+            </form>
+        </div>`;
+    document.body.appendChild(overlay);
+    overlay.addEventListener('click', e => { if (e.target === overlay || e.target.closest('[data-close]')) overlay.remove(); });
+    const input = overlay.querySelector('#crRate'), example = overlay.querySelector('#crExample');
+    const show = () => { const r = Number(input.value || 0); example.textContent = r > 0 ? `On a ₦100,000 rent they would earn ₦${(1000 * r).toLocaleString()}.` : 'No commission.'; };
+    input.addEventListener('input', show); show(); input.focus();
+    overlay.querySelector('#crForm').addEventListener('submit', async function (e) {
+        e.preventDefault();
+        const button = this.querySelector('button[type=submit]');
+        showButtonSpinner(button);
+        try {
+            const data = await fetch('/api/admin/set_commission_rate', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ user_id: userId, commission_rate: Number(input.value || 0) }) }).then(r => r.json());
+            if (!data.success) throw new Error(data.detail || 'Could not save');
+            overlay.remove();
+            showToast(data.message, 'success');
+            document.querySelectorAll(`.commission-line[data-commission-user="${CSS.escape(userId)}"]`).forEach(el => {
+                el.outerHTML = commissionSummary({ user_id: userId, commission_rate: data.commission_rate, can_set_commission: true });
+            });
+        } catch (err) {
+            overlay.querySelector('#crResult').innerHTML = `<div class="alert alert-danger">${esc(err.message)}</div>`;
+            hideButtonSpinner(button);
+        }
+    });
+}
+
 function permSummary(user) {
     if (user.user_category === 'Administrator') return adminModeSummary(user);
     if (!['Sub-Administrator', 'Agent'].includes(user.user_category)) return '';
     const on = PERMISSION_FIELDS.filter(([k]) => _permOn(user, k) && !(k === 'can_create_agents' && user.user_category === 'Agent'))
                                 .map(([, label]) => label.toLowerCase());
-    return `<div class="muted perm-summary" data-perm-user="${esc(user.user_id)}" style="font-size:12px; margin-top:0.25rem;">${on.length ? 'Can: ' + esc(on.join(', ')) : 'No extra permissions'}</div>`;
+    return `<div class="muted perm-summary" data-perm-user="${esc(user.user_id)}" style="font-size:12px; margin-top:0.25rem;">${on.length ? 'Can: ' + esc(on.join(', ')) : 'No extra permissions'}</div>` + commissionSummary(user);
 }
 
 function permButton(user) {
@@ -2695,6 +2751,7 @@ function openPermissions(userId) {
             showToast(data.message, 'success');
             // Update the summaries in place, so the list keeps its current filter
             const fresh = permSummary(user);
+            document.querySelectorAll('.commission-line').forEach(el => { if (el.dataset.commissionUser === user.user_id) el.remove(); });
             document.querySelectorAll('.perm-summary').forEach(el => {
                 if (el.dataset.permUser === user.user_id) el.outerHTML = fresh;
             });
@@ -2711,7 +2768,13 @@ function openPermissions(userId) {
     const sel = document.getElementById('subAdminUserCategory');
     const row = document.getElementById('subAdminIndependentRow');
     if (!sel || !row) return;
-    const sync = () => { row.style.display = sel.value === 'Administrator' ? 'flex' : 'none'; if (sel.value !== 'Administrator') document.getElementById('subAdminIndependent').checked = false; };
+    const commissionRow = document.getElementById('subAdminCommissionRow');
+    const sync = () => {
+        row.style.display = sel.value === 'Administrator' ? 'flex' : 'none';
+        if (sel.value !== 'Administrator') document.getElementById('subAdminIndependent').checked = false;
+        // Commission applies to Sub-Administrators, not Administrators
+        if (commissionRow) commissionRow.style.display = sel.value === 'Administrator' ? 'none' : 'flex';
+    };
     sel.addEventListener('change', sync);
     sync();
 })();

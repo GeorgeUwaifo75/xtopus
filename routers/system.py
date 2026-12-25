@@ -37,7 +37,7 @@ logger = logging.getLogger(__name__)
 CONFIRM_WORD = "RESET"
 STAFF_ROLES = {"Administrator", "Sub-Administrator", "Agent"}
 # Top-level lists that hold records rather than settings; cleared on reset.
-EXTRA_RECORD_LISTS = {"evictions", "warnings", "property_requests"}
+EXTRA_RECORD_LISTS = {"evictions", "warnings", "property_requests", "commissions"}
 # Fields on a kept user account that point at data the reset removes.
 TENANCY_FIELDS = [
     "assigned_property_id", "assigned_property_name", "tenant_status",
@@ -52,7 +52,7 @@ LABELS = {
     "complaints": "Complaints", "chats": "Chats", "chat_messages": "Chat messages",
     "notifications": "Notifications", "expenses": "Expenses", "agents": "Agent records",
     "evictions": "Eviction notices", "warnings": "Warning notices",
-    "property_requests": "Property requests",
+    "property_requests": "Property requests", "commissions": "Commissions",
 }
 
 

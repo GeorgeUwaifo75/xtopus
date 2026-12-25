@@ -154,6 +154,7 @@ function showReport(reportType) {
     const reportNames = {
         // EXISTING - Now will fetch data from API
         'tenants': 'All Tenants Report',
+        'commissions': 'Commissions Report',
         'agents': 'All Agents Report',
         'buildings': 'Buildings Report',
         'properties': 'Properties Report',
@@ -169,6 +170,7 @@ function showReport(reportType) {
     const reportIcons = {
         // EXISTING
         'tenants': '🧑‍🤝‍🧑',
+        'commissions': '💼',
         'agents': '👥',
         'buildings': '🏗️',
         'properties': '🏠',
@@ -251,6 +253,7 @@ function displayReportModal(reportType, data) {
     
     const reportTitles = {
         'tenants': 'All Tenants',
+        'commissions': 'Commissions',
         'agents': 'All Agents',
         'buildings': 'The Buildings',
         'properties': 'The Properties',
@@ -314,6 +317,25 @@ function renderReportContent(reportType, data) {
     let rows = [];
     
     switch(reportType) {
+        case 'commissions': {
+            const naira = v => '₦' + Number(v || 0).toLocaleString('en-NG', { maximumFractionDigits: 2 });
+            const d = iso => iso ? String(iso).slice(0, 10) : '—';
+            headers = ['#', 'Account', 'Tenant', 'Property', 'Rent', 'Rate', 'Commission', 'Earned', 'Status', 'Paid on', 'Reference'];
+            rows = items.map((c, i) => [
+                i + 1,
+                `${esc(c.staff_name)}<br><small style="color:var(--muted);">${esc(c.staff_id)} · ${esc(c.staff_category)}</small>`,
+                `${esc(c.tenant_name)}<br><small style="color:var(--muted);">${esc(c.tenant_id)}</small>`,
+                esc(c.property_name || '—'),
+                esc(naira(c.rent_amount)),
+                esc(Number(c.rate) + '%'),
+                `<strong>${esc(naira(c.amount))}</strong>`,
+                esc(d(c.earned_at)),
+                c.status === 'paid' ? '<span style="color:var(--success-ink);">Paid</span>' : '<span style="color:var(--warning-ink);">Unpaid</span>',
+                esc(c.status === 'paid' ? d(c.paid_on || c.paid_at) : '—'),
+                esc(c.status === 'paid' ? [c.paid_method, c.paid_reference].filter(Boolean).join(' · ') : '')
+            ]);
+            break;
+        }
         case 'tenants': {
             const tone = { active: 'success', pending_agreement: 'warning', pending_payment: 'warning' };
             headers = ['#', 'Tenant', 'Contact', 'Property', 'Rent', 'Tenancy period', 'Status'];
@@ -1329,7 +1351,7 @@ async function changeAccountType() {
     if (!window.XT || !window.XT.loggedIn || !window.EventSource) return;
     // Notifications that change what a tenant / user dashboard shows
     const PAGE_CHANGING = /^(tenant_|agreement_|payment|rent_|tenancy|property_request_declined|role_upgrade|account_type_changed|permissions_changed)/;
-    const REFRESHERS = ['loadDashboardStats', 'loadTenantsReport', 'loadPendingTenantRequests', 'loadPendingPayments', 'loadPropertyRequests', 'loadRoleUpgradeRequests',
+    const REFRESHERS = ['loadDashboardStats', 'loadTenantsReport', 'loadCommissions', 'loadPendingTenantRequests', 'loadPendingPayments', 'loadPropertyRequests', 'loadRoleUpgradeRequests',
                         'loadTenanciesNeedingAgreement', 'loadTenantComplaints', 'loadAdminComplaints', 'loadAgreementsList'];
     let refreshTimer = null;
 

@@ -666,3 +666,25 @@ table { border-collapse: collapse; }
 /* A dashboard figure that just changed */
 @keyframes kpiBump { 0% { color: var(--success); transform: scale(1.12); } 100% { transform: scale(1); } }
 .kpi-bump { display: inline-block; animation: kpiBump 0.9s ease-out; }
+
+/* Commissions */
+.commission-field { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.85rem; font-weight: 500; }
+.input-suffix { display: flex; align-items: center; gap: 0.4rem; }
+.input-suffix input { max-width: 9rem; }
+.commission-summary { display: flex; gap: 0.75rem; flex-wrap: wrap; margin: 0.75rem 0; }
+.commission-summary > div { flex: 1; min-width: 160px; padding: 0.7rem 0.9rem; border-radius: 10px; background: var(--surface-2); display: flex; flex-direction: column; gap: 0.15rem; }
+.commission-summary strong { font-size: 1.25rem; }
+.commission-toolbar { display: flex; gap: 0.5rem; align-items: flex-end; flex-wrap: wrap; margin-bottom: 0.75rem; }
+.commission-toolbar label { display: flex; flex-direction: column; gap: 0.2rem; font-size: 0.8rem; }
+.commission-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+.commission-table th { text-align: left; font-weight: 600; padding: 0.5rem; border-bottom: 2px solid var(--border); white-space: nowrap; }
+.commission-table td { padding: 0.55rem 0.5rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+.commission-table .num { text-align: right; white-space: nowrap; }
+.commission-table tr.is-paid td { color: var(--muted); }
+.pill { display: inline-block; padding: 0.1rem 0.55rem; border-radius: 999px; font-size: 0.75rem; font-weight: 600; }
+.pill-success { background: var(--success-tint); color: var(--success-ink); }
+.pill-warning { background: var(--warning-tint); color: var(--warning-ink); }
+.pay-breakdown { list-style: none; padding: 0; margin: 0 0 0.75rem; border: 1px solid var(--border); border-radius: 10px; }
+.pay-breakdown li { display: flex; justify-content: space-between; gap: 1rem; padding: 0.5rem 0.75rem; border-top: 1px solid var(--border); }
+.pay-breakdown li:first-child { border-top: 0; }
+.pay-breakdown li.total { background: var(--surface-2); }

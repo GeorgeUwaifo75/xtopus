@@ -13,6 +13,7 @@
     <a href="#roleRequests" class="sidebar-link" onclick="setSidebarActive(this)"><i class="fas fa-user-shield" aria-hidden="true"></i>Role requests<span class="sidebar-count" id="navCountRoles" data-zero></span></a>
     {% if user.user_category in ["Super Administrator", "Administrator"] %}
     <a href="#pendingPayments" class="sidebar-link" onclick="setSidebarActive(this)"><i class="fas fa-money-check" aria-hidden="true"></i>Payments to verify<span class="sidebar-count" id="navCountPayments" data-zero></span></a>
+    <a href="#commissions" class="sidebar-link" onclick="setSidebarActive(this)"><i class="fas fa-hand-holding-dollar" aria-hidden="true"></i>Commissions<span class="sidebar-count" id="navCountCommissions" data-zero></span></a>
     {% endif %}
     <a href="#complaints" class="sidebar-link" onclick="setSidebarActive(this)"><i class="fas fa-screwdriver-wrench" aria-hidden="true"></i>Complaints<span class="sidebar-count danger" id="navCountComplaints" data-zero></span></a>
 
@@ -196,6 +197,7 @@ async function loadDashboardStats() {
     const escalated = Number(complaints.escalated || 0), unattended = Number(complaints.unattended || 0);
     setNavCount('navCountRequests', n('pending_tenants'));
     setNavCount('navCountPayments', n('pending_payments'));
+    setNavCount('navCountCommissions', n('unpaid_commissions'));
     setNavCount('navCountComplaints', escalated + unattended);
 
     let needAgreement = 0;
@@ -224,6 +226,7 @@ async function loadDashboardStats() {
     if (propertyRequests) items.push(attentionItem('fa-house-user', '', plural(propertyRequests, 'property request', 'property requests'), 'People asking to rent one of your properties', 'Review', "goToSection('propertyRequests')"));
     if (roleRequests) items.push(attentionItem('fa-user-shield', '', plural(roleRequests, 'role request to decide', 'role requests to decide'), 'Users asking to become an Agent, Sub-Admin or Administrator', 'Review', "goToSection('roleRequests')"));
     if (n('pending_tenants')) items.push(attentionItem('fa-user-plus', '', plural(n('pending_tenants'), 'tenant request to review', 'tenant requests to review'), 'Approve with rental dates, or decline', 'Review', "goToSection('tenantRequests')"));
+    if (n('unpaid_commissions')) items.push(attentionItem('fa-hand-holding-dollar', '', plural(n('unpaid_commissions'), 'commission to pay', 'commissions to pay'), 'Earned by your Sub-Administrators and Agents on verified rent', 'Pay', "goToSection('commissions')"));
     if (n('pending_payments')) items.push(attentionItem('fa-money-check', 'success', plural(n('pending_payments'), 'payment to verify', 'payments to verify'), 'Tenants have reported paying rent: check the reference, then activate', 'Verify', "openPaymentsToVerify()"));
     if (escalated) items.push(attentionItem('fa-triangle-exclamation', 'danger', plural(escalated, 'complaint escalated to you', 'complaints escalated to you'), 'Unattended for 3 days or more', 'Open', "goToSection('complaints')"));
     if (unattended) items.push(attentionItem('fa-screwdriver-wrench', 'warning', plural(unattended, 'complaint not yet attended', 'complaints not yet attended'), 'They escalate after 3 days', 'Open', "goToSection('complaints')"));
@@ -358,6 +361,9 @@ document.addEventListener('DOMContentLoaded', loadDashboardStats);
                 <input type="text" id="subAdminLastName" placeholder="Last Name" class="form-control" required>
                 <input type="password" id="subAdminPassword" placeholder="Password" class="form-control" required minlength="8">
                 <input type="text" id="subAdminUsername" placeholder="Username (Optional)" class="form-control">
+                <label id="subAdminCommissionRow" class="commission-field">Commission (% of the rent of tenants they process)
+                    <span class="input-suffix"><input type="number" id="subAdminCommission" class="form-control" min="0" max="100" step="0.01" value="0"><span>%</span></span>
+                    <small class="muted">0 means no commission. Example: 10% of a ₦100,000 rent is ₦10,000.</small></label>
                 
                 <!-- Permissions Section -->
                 <div style="border:1px solid var(--border); padding:1rem; border-radius:8px; margin-top:0.5rem;">
@@ -406,6 +412,9 @@ document.addEventListener('DOMContentLoaded', loadDashboardStats);
                 <input type="text" id="agentLastName" placeholder="Last Name" class="form-control" required>
                 <input type="password" id="agentPassword" placeholder="Password" class="form-control" required minlength="8">
                 <input type="text" id="agentUsername" placeholder="Username (Optional)" class="form-control">
+                <label class="commission-field">Commission (% of the rent of tenants they process)
+                    <span class="input-suffix"><input type="number" id="agentCommission" class="form-control" min="0" max="100" step="0.01" value="0"><span>%</span></span>
+                    <small class="muted">0 means no commission. Example: 5% of a ₦100,000 rent is ₦5,000.</small></label>
                 <button type="submit" class="btn btn-primary">Create Agent</button>
             </form>
             <div id="createAgentResult" style="margin-top:0.5rem;"></div>
@@ -801,6 +810,27 @@ document.addEventListener('DOMContentLoaded', loadDashboardStats);
         <div style="color:var(--accent);">⏳ Loading pending payments...</div>
     </div>
 </section>
+
+<!-- Commissions earned by Sub-Administrators and Agents -->
+<section class="card section-card" id="commissions" aria-labelledby="commissionsTitle">
+    <div class="card-header" style="flex-wrap:wrap; gap:0.5rem;">
+        <div>
+            <h2 id="commissionsTitle" style="margin:0;">Commissions</h2>
+            <p class="muted" style="margin:0.15rem 0 0; font-size:0.9rem;">Earned by Sub-Administrators and Agents on the rent of tenants they processed. Paying records an expense.</p>
+        </div>
+    </div>
+    <div class="commission-summary" id="commissionTotals"></div>
+    <div class="commission-toolbar">
+        <label>Show <select id="commissionStatus" class="form-control" onchange="loadCommissions()">
+            <option value="unpaid" selected>Unpaid</option><option value="paid">Paid</option><option value="">All</option></select></label>
+        <label>Account <select id="commissionStaff" class="form-control" onchange="loadCommissions()"><option value="">Everyone</option></select></label>
+        <span style="flex:1"></span>
+        <button type="button" class="btn btn-secondary btn-sm" id="paySelectedBtn" onclick="openPayCommissions('selected')" disabled>Pay selected</button>
+        <button type="button" class="btn btn-primary btn-sm" id="payAllBtn" onclick="openPayCommissions('all')">Pay all unpaid</button>
+    </div>
+    <div id="commissionsContainer"><p class="muted">Loading&hellip;</p></div>
+</section>
+<script src="/static/js/commissions.js?v={{ asset_v }}"></script>
 {% endif %}
 
 </div><!-- /.app-main -->
